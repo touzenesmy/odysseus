@@ -38,6 +38,7 @@ const KATEX_FONTS = [
 // Both are fetched at install time, in the background. Entries must match the
 // exact URL the browser requests, query string included.
 const PRECACHE = [
+  '/static/js/modalVisibility.js',
   '/',
   '/static/css/00-tokens.css?v=20261203dlgok1',
   '/static/css/01-agent-chat.css?v=20261203dlgok1',
