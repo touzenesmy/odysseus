@@ -12,7 +12,6 @@ SQLAlchemy
 pypdf
 pypdfium2
 Pillow
-faster-whisper
 pdfplumber
 beautifulsoup4
 charset-normalizer
