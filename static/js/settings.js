@@ -20,6 +20,7 @@ import {
 } from './settings/lifecycle.js';
 import { bindSettingsPeekToggle } from './settings/peek.js';
 import { createSettingsShell } from './settings/shell.js';
+import { createSettingsAccess } from './settings/access.js';
 import { handleSettingsOauthReturn } from './settings/oauthReturn.js';
 import { sortModelIds } from './modelSort.js';
 import { providerLogo } from './providers.js';
@@ -64,16 +65,69 @@ function safeRasterDataUrl(raw) {
   return /^data:image\/(?:png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(value) ? value : '';
 }
 
+/* ── Settings access (what this caller may change) ──
+   One resolver per Settings instance (settings/access.js). The answer is
+   unknown until /api/auth/status replies; while it is unknown, the restricted
+   surfaces wait instead of assuming the caller's role, and a failed lookup is
+   not cached so the next call retries. */
+const _access = createSettingsAccess({
+  onResolved() {
+    // The modal is already built by the time the first answer arrives, so the
+    // admin-only visibility it governs can be corrected right away.
+    _shell.syncAdminVisibility();
+  },
+});
+
+/* ── Deferred privileged initialization ──
+   The server-wide controls (model defaults, speech, integrations, …) belong to
+   the operator, not to every caller. They initialize only once the caller's
+   role is known to be admin; if the access lookup fails, they stay uninitialized
+   and the next Settings open retries — no timers, no background polling. */
+let _privilegedInitialized = false;
+let _privilegedInitPromise = null;
+async function _initPrivilegedSettings() {
+  if (_privilegedInitialized) return;
+  if (_privilegedInitPromise) return _privilegedInitPromise;
+  _privilegedInitPromise = (async function() {
+    const restricted = await _access.restricted().catch(function() { return true; });
+    if (restricted) {
+      _privilegedInitialized = false;
+      _privilegedInitPromise = null;
+      return;
+    }
+    _privilegedInitialized = true;
+    _privilegedInitPromise = null;
+    initDefaultChat();
+    initTeacherModel();
+    initUtilityModel();
+    initImageSettings();
+    initVisionSettings();
+    initTtsSettings();
+    initSttSettings();
+    initResearchSettings();
+    initIntegrations();
+    initEmailSettings();
+    initReminderSettings();
+    initUnifiedIntegrations();
+  })();
+  return _privilegedInitPromise;
+}
+
 /* ── Settings shell coordination ──
    Panel activation side effects, the admin handoff, admin-only visibility and
    the public open/close API live in ./settings/shell.js. This coordinator only
    supplies the panel-owned pieces the shell needs. */
 const _shell = createSettingsShell({
   getModal: () => modalEl,
-  ensureInitialized: () => { if (!initialized) initAll(); },
+  ensureInitialized: () => {
+    if (!initialized) initAll();
+    _initPrivilegedSettings().catch(function(e) {
+      console.warn('Privileged settings initialization is deferred until access recovers', e);
+    });
+  },
   syncAppearanceCheckboxes: () => syncAppearanceCheckboxes(),
   refreshAiModelEndpoints: () => refreshAiModelEndpoints(),
-  isAdmin: () => !!window._isAdmin,
+  isAdmin: () => _access.canManage(),
   getAdminModule: () => window.adminModule,
 });
 
@@ -211,6 +265,11 @@ function _registerForegroundFallbackEndpointRefresh(fn) {
 }
 
 export async function refreshAiModelEndpoints() {
+  // Server-wide endpoint data is admin data: a restricted caller (unknown or
+  // non-admin role) must not issue these requests. A failed access lookup
+  // leaves the restriction in place; the next panel activation or open retries
+  // once the lookup recovers.
+  if (await _access.restricted()) return;
   if (_aiEndpointRefreshInFlight) return _aiEndpointRefreshInFlight;
   _aiEndpointRefreshInFlight = (async function() {
     try {
@@ -2592,7 +2651,7 @@ function initAll() {
   });
 
   bindSettingsSearch(modalEl, {
-    isAdmin: () => !!window._isAdmin,
+    isAdmin: () => _access.canManage(),
     openPanel(tab) {
       const button = modalEl.querySelector(`[data-settings-tab="${tab}"]`);
       if (button) button.click();
@@ -2620,26 +2679,17 @@ function initAll() {
 
   bindSettingsPeekToggle(modalEl);
   initialized = true;
-  initDefaultChat();
-  initTeacherModel();
-  initUtilityModel();
-  initImageSettings();
-  initVisionSettings();
-  initTtsSettings();
-  initSttSettings();
   initSearchSettings();
-  initResearchSettings();
   initResearchSearchSettings();
   initAgentSettings();
   initAppearance();
   initShortcuts();
   initAccount();
-  initIntegrations();
-  initEmailSettings();
   initEmailAccountsSettings();
-  initReminderSettings();
-  initUnifiedIntegrations();
   initDocumentWritingStyle();
+  _initPrivilegedSettings().catch(function(e) {
+    console.warn('Privileged settings initialization is deferred until access recovers', e);
+  });
 }
 
 
