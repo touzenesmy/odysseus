@@ -7,7 +7,7 @@
 //   - Other static assets (images/fonts/libs): cache-first with bg refresh.
 //   - API / non-GET: never cached.
 // Bump CACHE_NAME whenever the precache list or SW logic changes.
-const CACHE_NAME = 'odysseus-v660-foreground-fallback';
+const CACHE_NAME = 'odysseus-v661-auth-status';
 
 // KaTeX resolves these from its own stylesheet, so caching the CSS without them
 // gives offline math fallback glyphs instead of proper typesetting.
@@ -63,6 +63,7 @@ const PRECACHE = [
   '/static/app.js?v=20261023parity1',
   '/static/js/storage.js',
   '/static/js/appConfig.js',
+  '/static/js/authStatus.js',
   '/static/js/ui.js?v=20260916largetoolscroll1',
   '/static/js/markdown.js',
   '/static/js/dragSort.js',
