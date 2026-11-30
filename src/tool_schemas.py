@@ -40,6 +40,9 @@ _REQUIRED_NATIVE_TOOL_ARGS = {
     "write_file": ("path",),
     "edit_file": ("path",),
     "apply_patch": ("patch_text", "patchText", "patch"),
+    # Without this, a prompt-less call falls through to the line parser in
+    # tool_execution and the whole JSON blob becomes the image prompt.
+    "generate_image": ("prompt",),
     "host_shell": ("command",),
 }
 
