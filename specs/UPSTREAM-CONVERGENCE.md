@@ -72,6 +72,25 @@ A customization is not an excuse to retain unrelated duplicated code. Keep the s
 - No push, deployment, service restart, or PROD edit without an explicit owner request.
 - Keep `ROADMAP.md` and `commit-map.md` current. Record deferred and declined work as decisions, never as completed ports.
 
+## 6.1 Automatic update driver — bounded chunks with audit gates
+
+The owner trigger **"Continue the work on the Odysseus update"** (or "continue the Odysseus update" / "Odysseus update") is authorization to fetch upstream refs and execute **one bounded convergence chunk locally**. It is not authorization to push, deploy, restart, edit PROD application code, or rewrite history.
+
+1. **Resume, do not restart.** Read `ROADMAP.md`'s Active upstream update queue, `commit-map.md`, and the latest audit result. Verify DEV is on `ImprovementsDev` and its worktree is clean; record live HEAD as the chunk base and confirm it matches the owner/audit handoff when one is supplied. Inspect PROD read-only only when current running state matters.
+2. **Honor an existing audit gate.** If the latest chunk is `AWAITING-AUDIT`, return its audit packet and stop. An explicit later owner "continue" may open the next chunk only when audit findings are resolved. Treat that continue as local execution approval only.
+3. **Pin and compare upstream.** `git fetch upstream dev`, record the pinned `upstream/dev` SHA, and inventory commits from the last recorded disposition through that head. If upstream history was rewritten or the recorded base no longer matches, stop and reconcile by content; never reset or rebase the fork to make ancestry look clean.
+4. **Classify before executing.** Every inventory row receives a priority, disposition, dependency state, and conflict/fork-overlap assessment:
+   - **P0 / critical:** security, authentication/authorization, tenant isolation, secret exposure, data loss/corruption, or unsafe code execution.
+   - **P1 / correctness:** crashes, regressions, broken core behavior, resource exhaustion, persistence/streaming/runtime defects.
+   - **P2 / ordinary:** enhancements, optional features, refactoring, and maintenance. P2 still requires an explicit disposition; it is not an automatic DECLINE.
+   Critical fixes normally lead, but never bypass a named dependency or conflict.
+5. **Persist the queue.** Record each row in `ROADMAP.md` with ID, upstream SHA and subject, priority, disposition, dependencies, affected/conflicting files, validation scope, and status (`READY`, `IN-PROGRESS`, `AWAITING-AUDIT`, `ACCEPTED`, `BLOCKED`, `DEFER`, `DECLINE`, or `NOT-APPLICABLE`). No commit may silently disappear.
+6. **Bound the chunk.** Default to one upstream commit. Group only inseparable changes that form one behavior and one test gate. A complex ADAPT, schema/data change, or SUPERSEDE-FORK removal is always its own chunk. Do not turn a whole upstream batch into one mega-chunk.
+7. **Execute completely.** Apply the classified change, preserve intentional customizations, run focused and adjacent gates plus import/syntax and diff checks, create one focused local commit, and update the queue and commit map. Never weaken tests or hide new failures.
+8. **Stop for audit after every chunk.** Mark it `AWAITING-AUDIT` and report: base and result SHAs; upstream → local mapping; priority and disposition; exact changed files; conflicts/adaptations and preserved customizations; test commands with pass/fail/skip counts; pre-existing failures; unresolved findings; and the remaining queue. Ask for Kimi/owner audit and do not start the next chunk.
+9. **Stop early on uncertainty.** Expected-HEAD mismatch, unknown dirty files, ambiguous behavioral conflict, unresolved test failure, missing dependency, or a need for history rewriting produces `BLOCKED`, not improvisation. Audit corrections land as new focused commits and receive a fresh audit gate; do not amend them away.
+10. **Finish with a cycle audit.** When the pinned inventory is exhausted, run a whole-range diff/disposition audit. Only after acceptance may the owner choose a separate deployment step. Then pin a new upstream head for the next cycle.
+
 ## 7. Completion condition
 
 A convergence cycle is complete only when:
