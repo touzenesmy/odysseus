@@ -351,3 +351,13 @@ ABANDON (5, superseded within Scaffold — never ported): `2236c70e 95422d48 290
 - `af593157` — fix(backup): merge saved templates on restore instead of replacing them (#6940) (clean `-x` pick of upstream 6e47bfd2; user templates and group presets merge by ID with validation; 25 import-merge + 34 backup/prefs/atomic + 20 backup/preset tests passed)
 - `119fe2a3` — fix(runtime): recognise Podman containers so host.docker.internal is not rewritten (#6673) (#6708) (clean `-x` pick of upstream 9ff572c7; shared runtime helper recognizes Podman markers and endpoint resolution delegates to it; 8 container-detection + 42 endpoint-resolver + 128 Docker/provider/shell tests passed; stable patch ID matches upstream)
 - `0d0e7fb8` — docs(specs): close out upstream fix batch through Podman detection (ROADMAP closeout for 13 accepted commits after e35053d7; commit-map backfilled oldest→newest with exact subjects, upstream attribution, verified gates, and deferral reasons; completed by Kimi after Qwen repeated its preliminary report; validation confirmed every commit through 119fe2a3 mapped, no conflict markers, clean diff)
+- `a5c88bef` — docs(specs): establish upstream convergence contract (governing policy for ImprovementsDev per owner directive 2026-11-29)
+- `476d8ee2` — fix(cookbook): recover from stale llama-server shims (dev-only)
+- `8ff26040` — fix(tests): provide admin app context for shim runner regression (dev-only)
+- `a4ffa550` — fix(tools): add the native function schema for generate_image (dev-only)
+- `5c927e48` — fix(agent): make preview and browser output parsers linear (#7003) (dev-only)
+- `b938b023` — test(cookbook): adopt HF GGUF file route regression coverage (upstream 9a1fdb19 regression file; production repo→repo_id fix already present in 2ceb4824; 3+3 tests green)
+- `cb1795f0` — docs(specs): retire rebase-era workflow guidance
+- `ef853cff` — docs(specs): add audited upstream update driver (UPSTREAM-CONVERGENCE §6.1 automatic chunk/audit protocol)
+- `0504af1c` — docs(specs): clarify update chunk commit flow
+- `8acd368b` — fix(agent): don't clamp an unknown context window to the small-server budget (#6678) (#6706) (clean `-x` pick of upstream a1a7f8fc, queue C5; clamp now applies only to a known context window; 2 new budget tests + 107 adjacent agent-context/loop tests passed; import, diff --check, status clean; AWAITING-AUDIT)
