@@ -1,19 +1,22 @@
 # Commit map — `ImprovementsDev`
 
-Feature → commit index for the `ImprovementsDev` work branch (port target), relative to its
-chunk-0 base `f786bcdf` (2026-10-21). Format: `- `dev-sha` ← `scaffold-sha(s)` subject`.
-Single-SHA cherry-picks carry the original `(cherry picked from commit …)` trailer;
-multi-SHA rows are ADAPTED ports (see PORT-GUIDE §D for chunk boundaries and §B for
-per-commit classification).
+Append-only feature → commit index for the `ImprovementsDev` validation/development branch.
+The original Scaffold → DEV mappings are historical port provenance; new upstream work follows
+`UPSTREAM-CONVERGENCE.md`, not the superseded `PORT-GUIDE.md` execution plan.
+Single-SHA cherry-picks normally carry a `(cherry picked from commit …)` trailer; adaptations
+record their source and evidence in the commit or row.
 
-- **Keep-current rule:** whenever work is finished and committed to this branch, append the new
-  commit(s) here **and commit the map**. The map can never list the commit that updates it, so
-  `ahead count = entries + 1` is always true — that is normal, not drift.
-- Live ahead count: `git rev-list --count f786bcdf..HEAD`
-- SHAs are valid **until the next rebase** (a rebase rewrites all of them). One commit per line,
-  oldest → newest within each group. Detail: `git show <sha>`.
-- Port source: the frozen `improvements-20261014` branch (its own `specs/commit-map.md` there lists
-  the 173 pre-port SHAs; this map lists the post-port SHAs — keep both current).
+- **Keep-current rule:** append new branch commit(s) here and commit the map in a focused docs
+  commit. A map-update commit cannot list itself; when it is the only unlisted commit, the
+  historical `entries + 1` relationship is expected, not drift.
+- One commit per line, oldest → newest within each group. Detail: `git show <sha>`.
+- SHAs are durable under the current no-history-rewrite workflow. Do not regenerate this map
+  after a rebase; routine convergence does not rebase. Any exceptional history rewrite requires
+  explicit owner approval, an independent backup, and a separately reviewed map correction.
+- Raw ahead/behind counts are diagnostic only, never the convergence objective. Judge adoption
+  by content, behavior, tests, and preservation of intentional customizations.
+- `improvements-20261014` / `Scaffold` and the original chunk-0 base are historical provenance,
+  not active branch aliases or a second ledger to keep current.
 
 ## A. Deployment scripts & fork tooling (update.sh lineage merged as one adapt commit)
 

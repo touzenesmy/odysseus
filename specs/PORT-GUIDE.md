@@ -1,5 +1,13 @@
 # PORT-GUIDE — post-security port (Scaffold → ImprovementsDev)
 
+> **SUPERSEDED — HISTORICAL RECORD ONLY (2026-11-30).** Do not execute this
+> guide, its chunk plan, rollback commands, branch assumptions, or commit-map
+> regeneration procedure. The current authority is `UPSTREAM-CONVERGENCE.md`;
+> current state lives in `ROADMAP.md` on `ImprovementsDev`. `Improvements` is
+> stable and `ImprovementsDev` is validation/development; dated branches are
+> historical. Routine work never rebases, resets history, force-pushes,
+> re-aliases branches, or runs `git clean`. Deployment is owner-controlled.
+
 - Date: 2026-10-20
 - `ImprovementsDev` = `2ca1e255` (1 commit over `upstream/dev` = `8877273e`, post-security-migration base: #6503 pre-Ajax runtime migration, Oct 2–6 `fix(security)` series, #6742 email export)
 - `Scaffold` = `1d7a89a5` = branch `improvements-20261014` (our old work branch — buggy in prod, reverted, but holds the scaffolding we want)
@@ -267,6 +275,11 @@ with the new post-port SHAs (final state from Scaffold as template; map invarian
 ---
 
 ## E — Rollback ladder & go/no-go
+
+**Current safety override:** the ladder below is retained only as historical
+record. Do not run its `reset --hard` command. Use new focused revert commits in
+DEV when possible; any PROD rollback is explicitly owner-controlled through
+`deploy.sh` to stable `Improvements`.
 
 Ladder (each rung is one `deploy.sh` invocation, never a manual service touch):
 
