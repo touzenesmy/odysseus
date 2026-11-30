@@ -1092,7 +1092,11 @@ async def test_generated_runner_preflight_retires_stale_shim_before_backend_sele
             break
     assert endpoint is not None
 
-    http_req = Request({"type": "http", "method": "POST", "path": "/api/model/serve", "headers": []})
+    # The fork enforces admin authority inside the producer as well as through
+    # the route dependency. Supply the app context normally provided by ASGI.
+    app = MagicMock()
+    app.state.auth_manager.is_admin.return_value = True
+    http_req = Request({"type": "http", "method": "POST", "path": "/api/model/serve", "headers": [], "app": app})
     http_req.state.current_user = "admin"
 
     req = ServeRequest(
