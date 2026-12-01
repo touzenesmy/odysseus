@@ -26032,37 +26032,6 @@ async def stream_agent_loop(
                     | _acquisition_mutation_floor
                 )
 
-        # A tool-heavy turn can grow past the context budget after the first
-        # round even when the original request fit comfortably.  The initial
-        # route is compacted during route construction, but subsequent rounds
-        # used to rely on trimming alone.  Prepare a deferred compaction for
-        # every later round so the active coding task survives large diffs,
-        # test logs, and host-shell output.  It is persisted only when the
-        # selected candidate emits a model event, just like initial fallback
-        # compaction.
-        _round_compaction_state: Dict = {}
-        if round_num > 1:
-            _round_compaction_options = (
-                {"deterministic": True} if _deterministic_compaction else {}
-            )
-            _compacted_messages, _round_context_length, _round_was_compacted = await maybe_compact(
-                None,
-                endpoint_url,
-                model,
-                messages,
-                headers,
-                owner=owner,
-                persist=False,
-                compaction_state=_round_compaction_state,
-                **_round_compaction_options,
-            )
-            if _round_was_compacted:
-                messages = _compacted_messages
-                logger.info(
-                    "[agent] deferred compaction prepared for round %s",
-                    round_num,
-                )
-
         # A host bridge transport failure is terminal for this turn.  The
         # tool event has already been emitted and appended below; avoid a
         # second LLM round that can only paraphrase the same failure.
@@ -26170,6 +26139,7 @@ async def stream_agent_loop(
                 _relevant_tools = set()
             _relevant_tools.update(_network_recovery_floor)
 
+        _round_compaction_state: Dict = {}
         _active_route_state = {
             "messages": messages,
             "mcp_schemas": mcp_schemas,
@@ -26194,6 +26164,41 @@ async def stream_agent_loop(
         all_tool_schemas = _tool_schemas_for_route(_active_route_state)
         if turn_contract is not None:
             _relevant_tools = set(turn_contract.offered)
+
+        # A tool-heavy turn can grow past the context budget after the first
+        # round even when the original request fit comfortably.  The initial
+        # route is compacted during route construction, but subsequent rounds
+        # used to rely on trimming alone.  Prepare a deferred compaction for
+        # every later round so the active coding task survives large diffs,
+        # test logs, and host-shell output.  Include the actual native tool
+        # schemas: they can consume a substantial part of the provider request
+        # without appearing in the message-only token estimate.  It is
+        # persisted only when the selected candidate emits a model event, just
+        # like initial fallback compaction.
+        if round_num > 1:
+            _round_compaction_options = (
+                {"deterministic": True} if _deterministic_compaction else {}
+            )
+            _compacted_messages, _round_context_length, _round_was_compacted = await maybe_compact(
+                None,
+                endpoint_url,
+                model,
+                messages,
+                headers,
+                owner=owner,
+                persist=False,
+                compaction_state=_round_compaction_state,
+                tools=all_tool_schemas,
+                **_round_compaction_options,
+            )
+            if _round_was_compacted:
+                messages = _compacted_messages
+                _active_route_state["messages"] = messages
+                logger.info(
+                    "[agent] deferred compaction prepared for round %s",
+                    round_num,
+                )
+
         agent_stream_timeout = int(get_setting("agent_stream_timeout_seconds", 300) or 300)
 
         _tool_names_sent = [t.get("function", {}).get("name") for t in (all_tool_schemas or []) if t.get("function")]
