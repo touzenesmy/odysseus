@@ -1614,6 +1614,7 @@ def test_later_tool_round_receives_deferred_compaction(monkeypatch):
     requests = []
     compaction_calls = []
     compaction_inputs = []
+    compaction_tools = []
 
     async def _fake_compact(
         _session,
@@ -1625,9 +1626,11 @@ def test_later_tool_round_receives_deferred_compaction(monkeypatch):
         *,
         persist=True,
         compaction_state=None,
+        tools=None,
     ):
         compaction_calls.append((len(compaction_calls) + 1, persist))
         compaction_inputs.append(list(messages))
+        compaction_tools.append(tools)
         compacted = list(messages) + [{
             "role": "system",
             "content": "[Conversation summary] workspace task is still active; continue editing and verify.",
@@ -1672,6 +1675,7 @@ def test_later_tool_round_receives_deferred_compaction(monkeypatch):
     )))
 
     assert len(requests) == 2
+    assert compaction_tools[-1] == []
     assert any(
         "[Conversation summary]" in str(message.get("content", ""))
         for message in requests[1]

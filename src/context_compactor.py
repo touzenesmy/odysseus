@@ -11,6 +11,11 @@ import re
 from typing import Any, Dict, List, Optional
 
 from src.model_context import estimate_text_tokens, get_context_length, estimate_tokens
+from src.generation_budget import (
+    estimate_multimodal_image_tokens,
+    estimate_request_tokens,
+    estimate_tool_schema_tokens,
+)
 from src.llm_core import llm_call_async
 from src.endpoint_resolver import resolve_endpoint
 from src.utility_effort import effort_for_call
@@ -497,17 +502,20 @@ async def maybe_compact(
     compaction_state: Optional[Dict[str, Any]] = None,
     deterministic: bool = False,
     context_length: Optional[int] = None,
+    tools: Optional[List[Dict]] = None,
 ) -> tuple:
-    """Check context usage and compact if above threshold.
+    """Check full request usage and compact if above threshold.
 
     ``context_length`` lets a caller that already resolved the turn's window
     supply it, so this helper does not query the endpoint a second time.
+    ``tools`` adds native schemas to the estimate; they are serialized into the
+    provider request even though they are not conversation messages.
 
     Returns (messages, context_length, was_compacted).
     """
     if context_length is None:
         context_length = get_context_length(endpoint_url, model)
-    used = estimate_tokens(messages)
+    used = estimate_request_tokens(messages, tools)
     pct = (used / context_length) * 100 if context_length else 0
     threshold = auto_compact_threshold_percent()
 
@@ -523,8 +531,12 @@ async def maybe_compact(
         # same saturated endpoint just to summarize their own transcript. Trim
         # to 75% so the next tool round has useful headroom. This path is not
         # persisted into interactive history and preserves the active request
-        # through trim_for_context's protected-tail rules.
+        # through trim_for_context's protected-tail rules. Tool schemas and
+        # visual patches are outside the message estimate, so reserve them in
+        # addition to the ordinary 25% continuation headroom.
         reserve_tokens = max(512, int(context_length * 0.25))
+        reserve_tokens += estimate_tool_schema_tokens(tools)
+        reserve_tokens += estimate_multimodal_image_tokens(messages)
         compacted = trim_for_context(
             messages,
             context_length,
@@ -535,7 +547,7 @@ async def maybe_compact(
             logger.info(
                 "Deterministically compacted: %s -> %s tokens (%s -> %s messages)",
                 used,
-                estimate_tokens(compacted),
+                estimate_request_tokens(compacted, tools),
                 len(messages),
                 len(compacted),
             )
@@ -635,7 +647,7 @@ async def maybe_compact(
         if compaction_state is not None:
             compaction_state["applied"] = True
 
-    new_used = estimate_tokens(compacted)
+    new_used = estimate_request_tokens(compacted, tools)
     logger.info(
         f"Compacted: {used} -> {new_used} tokens "
         f"({len(older)} messages summarized, {len(recent)} kept)"

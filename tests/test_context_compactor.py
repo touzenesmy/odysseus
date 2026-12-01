@@ -462,6 +462,56 @@ async def test_deterministic_compaction_never_calls_summary_model(monkeypatch):
     assert estimate_tokens(compacted) <= int(context_length * 0.75)
 
 
+@pytest.mark.asyncio
+async def test_tool_schemas_count_toward_auto_compaction_threshold(monkeypatch):
+    messages = [{"role": "system", "content": "Follow the active request."}]
+    for index in range(6):
+        messages.extend([
+            {"role": "assistant", "content": f"inspection {index} " + ("x" * 300)},
+            {"role": "user", "content": f"continue {index}"},
+        ])
+    tools = [{
+        "type": "function",
+        "function": {
+            "name": "write_file",
+            "description": "y" * 2000,
+            "parameters": {"type": "object", "properties": {}},
+        },
+    }]
+
+    monkeypatch.setattr(cc, "get_context_length", lambda *args: 1000)
+
+    async def forbidden_summary(*args, **kwargs):
+        raise AssertionError("deterministic compaction must not call an LLM")
+
+    monkeypatch.setattr(cc, "llm_call_async", forbidden_summary)
+    assert cc.estimate_request_tokens(messages) < 850
+    assert cc.estimate_request_tokens(messages, tools) > 1000
+
+    unchanged, _, message_only_compacted = await cc.maybe_compact(
+        None,
+        "http://local/v1/chat/completions",
+        "policy-model",
+        messages,
+        persist=False,
+        deterministic=True,
+    )
+    compacted, _, full_request_compacted = await cc.maybe_compact(
+        None,
+        "http://local/v1/chat/completions",
+        "policy-model",
+        messages,
+        persist=False,
+        deterministic=True,
+        tools=tools,
+    )
+
+    assert message_only_compacted is False
+    assert unchanged == messages
+    assert full_request_compacted is True
+    assert cc.estimate_request_tokens(compacted, tools) <= 750
+
+
 class TestResearchPrimerPreserved:
     """A research-spinoff primer (metadata research_spinoff_from) must never be
     trimmed away — it is the Discuss chat's sole knowledge base (drift fix)."""
