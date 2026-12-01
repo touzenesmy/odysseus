@@ -1878,6 +1878,64 @@ def test_tui_local_skill_request_reconciles_normal_tool_policy(monkeypatch):
     assert not any(e.get("type") == "loop_breaker_triggered" for e in events)
 
 
+def test_distinct_successful_edits_with_same_result_do_not_trip_unchanged_guard(monkeypatch):
+    _patch_common(monkeypatch)
+    executed = []
+    stream_round = 0
+
+    async def _fake_exec(block, *args, **kwargs):
+        if block.tool_type == "edit_file":
+            executed.append(json.loads(block.content))
+            return "edit_file", {
+                "output": "Edited /workspace/specs/ROADMAP.md (1 replacement)",
+                "exit_code": 0,
+            }
+        if block.tool_type == "host_shell":
+            return "host_shell", {"output": "1 passed", "exit_code": 0}
+        raise AssertionError(block.tool_type)
+
+    async def _fake_stream(_candidates, messages, **kwargs):
+        nonlocal stream_round
+        stream_round += 1
+        if stream_round <= 3:
+            yield "data: " + json.dumps({
+                "type": "tool_calls",
+                "calls": [{
+                    "id": f"edit-{stream_round}",
+                    "name": "edit_file",
+                    "arguments": json.dumps({
+                        "path": "/workspace/specs/ROADMAP.md",
+                        "old_string": f"old {stream_round}",
+                        "new_string": f"new {stream_round}",
+                    }),
+                }],
+            }) + "\n\n"
+        else:
+            yield 'data: {"delta":"All three edits completed."}\n\n'
+        yield "data: [DONE]\n\n"
+
+    monkeypatch.setattr(al, "execute_tool_block", _fake_exec, raising=False)
+    monkeypatch.setattr(al, "stream_llm_with_fallback", _fake_stream, raising=False)
+
+    events = _types(_collect(al.stream_agent_loop(
+        "https://api.openai.com/v1", "gpt-4o",
+        [{"role": "user", "content": "Make the three requested ROADMAP edits."}],
+        max_rounds=5,
+        relevant_tools={"read_file", "edit_file", "host_shell"},
+        external_tool_schemas=[{
+            "type": "function",
+            "function": {
+                "name": "edit_file",
+                "description": "Edit a workspace file.",
+                "parameters": {"type": "object", "properties": {}},
+            },
+        }],
+    )))
+
+    assert [call["old_string"] for call in executed] == ["old 1", "old 2", "old 3"]
+    assert not any(event.get("type") == "loop_breaker_triggered" for event in events), events
+
+
 def test_eval_identical_tool_evidence_converges_before_round_cap(monkeypatch):
     _patch_common(monkeypatch)
     rounds = []

@@ -19853,6 +19853,23 @@ def _record_successful_workspace_mutation(
     return True
 
 
+def _successful_mutation_result_batch(
+    tool_blocks: Sequence[Any],
+    tool_result_records: Sequence[dict[str, Any]],
+    contract: Any,
+) -> bool:
+    """Return true when a result batch completed a state-changing action."""
+    for block, record in zip(tool_blocks, tool_result_records):
+        if not tool_result_is_successful(record.get("result") or {}):
+            continue
+        if (
+            _workspace_mutation_signature(block)
+            or _contract_mutation_signature(block, contract)
+        ):
+            return True
+    return False
+
+
 def _workspace_file_mutation_paths(block: Any) -> Set[str]:
     """Return explicit workspace paths targeted by a native file mutation."""
 
@@ -37129,11 +37146,14 @@ async def stream_agent_loop(
             tool_result_is_successful(record.get("result") or {})
             for record in tool_result_records
         )
-        _result_sig = (
-            _tool_result_signature(tool_result_records)
-            if _result_batch_successful
-            else ""
+        _result_batch_has_successful_mutation = _successful_mutation_result_batch(
+            tool_blocks,
+            tool_result_records,
+            turn_contract,
         )
+        _result_sig = ""
+        if _result_batch_successful and not _result_batch_has_successful_mutation:
+            _result_sig = _tool_result_signature(tool_result_records)
         _real_text_after_tools = _strip_think_blocks(cleaned_round).strip()
         if _result_sig and _result_sig == _last_tool_result_sig and not _real_text_after_tools:
             _unchanged_tool_result_rounds += 1

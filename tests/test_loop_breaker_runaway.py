@@ -8,6 +8,7 @@ aborted and the calls were silently discarded.
 """
 import sys
 import collections
+import json
 from unittest.mock import MagicMock
 
 # Mock heavy deps so importing src.agent_loop doesn't load the full app stack.
@@ -19,7 +20,12 @@ _MOCKED = [
 for _m in _MOCKED:
     sys.modules.setdefault(_m, MagicMock())
 
-from src.agent_loop import _detect_runaway_call, _tool_result_signature
+from src.agent_loop import (
+    _detect_runaway_call,
+    _successful_mutation_result_batch,
+    _tool_result_signature,
+)
+from src.tool_types import ToolBlock
 
 
 def _freq(sigs):
@@ -90,3 +96,57 @@ def test_tool_result_signature_ignores_batch_shape():
         {"tool_name": "host_shell", "result": {"output": "/home/pewds", "exit_code": 0}},
     ])
     assert one == two
+
+
+def test_successful_mutation_result_batch_detects_distinct_successful_edits():
+    blocks = [
+        ToolBlock("edit_file", json.dumps({
+            "path": "/workspace/specs/ROADMAP.md",
+            "old_string": f"old {number}",
+            "new_string": f"new {number}",
+        }))
+        for number in range(3)
+    ]
+    records = [{
+        "tool_name": "edit_file",
+        "result": {"output": "Edited /workspace/specs/ROADMAP.md (1 replacement)", "exit_code": 0},
+    }] * 3
+
+    assert _successful_mutation_result_batch(blocks, records, None)
+
+
+def test_successful_mutation_result_batch_ignores_read_only_results():
+    blocks = [ToolBlock("read_file", "/workspace/specs/ROADMAP.md")]
+    records = [{
+        "tool_name": "read_file",
+        "result": {"output": "unchanged evidence", "exit_code": 0},
+    }]
+
+    assert not _successful_mutation_result_batch(blocks, records, None)
+
+
+def test_successful_mutation_result_batch_ignores_failed_edits():
+    blocks = [ToolBlock("edit_file", json.dumps({
+        "path": "/workspace/specs/ROADMAP.md",
+        "old_string": "old",
+        "new_string": "new",
+    }))]
+    records = [{
+        "tool_name": "edit_file",
+        "result": {"output": "No replacement made", "exit_code": 1},
+    }]
+
+    assert not _successful_mutation_result_batch(blocks, records, None)
+
+
+def test_successful_mutation_result_batch_detects_contract_mutation():
+    blocks = [ToolBlock("manage_calendar", json.dumps({
+        "action": "create_event",
+        "summary": "Birthday",
+    }))]
+    records = [{
+        "tool_name": "manage_calendar",
+        "result": {"output": "Event created", "exit_code": 0},
+    }]
+
+    assert _successful_mutation_result_batch(blocks, records, None)
