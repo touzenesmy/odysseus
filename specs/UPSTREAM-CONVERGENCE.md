@@ -109,7 +109,7 @@ At that point, repeat the cycle from a new pinned upstream head. Convergence is 
 ## 8. Initial decisions carried forward
 
 - The 2026-11-29 13-commit fix batch through `119fe2a3` is accepted and documented.
-- Kimi audit 2026-12-01: C5 (result `8acd368b`), C6 (result `b19956ad`), and the local fork-side fix `47ac6080` are approved with no findings — both chunks are `ACCEPTED`. C7 (upstream `1a7fbc4f`) remains `BLOCKED` on its read-only ADAPT architecture-reconciliation plan, recorded in `ROADMAP.md` (C7 execution card) and pending owner/external-auditor plan review; the next driver run executes C7 per the approved plan.
+- Kimi audit 2026-12-01: C5 (result `8acd368b`), C6 (result `b19956ad`), and the local fork-side fix `47ac6080` are approved with no findings — both chunks are `ACCEPTED`. C7 (upstream `1a7fbc4f`) is `READY`: its corrected ADAPT architecture-reconciliation plan, recorded in `ROADMAP.md` (C7 execution card), is owner-approved after external-auditor review; the next driver run executes it in two implementation commits and stops at `AWAITING-AUDIT`.
 - Upstream `9fdeb64a` remains declined as a wholesale Settings overhaul; its selected correctness nuggets were intent-ported separately. This does not decline unrelated upstream fixes.
 - `2c7d2585`, `e6bef665`, `0096533c`, `aa182bf8`, `46d902fe`, `3115495e`, and `0cdef27d` remain deferred for the reasons recorded in `ROADMAP.md`; they must be revisited when prerequisites land.
 - The Markdown-editor and large frontend-refactor clusters still require explicit adopt/adapt/decline decisions; selective correctness fixes within them remain eligible.
