@@ -132,6 +132,28 @@ def test_vllm_input_only_overflow_recovers_when_output_is_provider_default():
     assert plan.observed_input_tokens == 16403
 
 
+def test_llama_cpp_input_only_overflow_recovers_when_output_is_provider_default():
+    message = (
+        "local endpoint returned HTTP 400: request (100209 tokens) exceeds "
+        "the available context size (100096 tokens), try increasing it"
+    )
+
+    details = parse_context_error(message)
+    plan = plan_context_recovery(
+        message,
+        0,
+        [{"role": "user", "content": "work"}],
+    )
+
+    assert details is not None
+    assert details.context_limit == 100096
+    assert details.input_tokens == 100209
+    assert plan is not None
+    assert plan.max_tokens == 1024
+    assert plan.context_limit == 100096
+    assert plan.observed_input_tokens == 100209
+
+
 def test_vllm_lower_bound_error_uses_conservative_retry_budget():
     message = (
         "This model's maximum context length is 32768 tokens. However, you "
@@ -190,6 +212,40 @@ def test_fallback_stream_retries_same_candidate_with_smaller_allowance(monkeypat
 
     assert [model for model, _ in calls] == ["primary", "primary"]
     assert calls[1][1] < calls[0][1]
+    assert any("recovered" in chunk for chunk in chunks)
+    assert not any('"type": "fallback"' in chunk for chunk in chunks)
+
+
+def test_llama_cpp_overflow_retries_same_candidate_with_provider_default_output(monkeypatch):
+    calls = []
+
+    async def fake_stream(url, model, messages, **kwargs):
+        calls.append((model, kwargs["max_tokens"]))
+        if len(calls) == 1:
+            yield (
+                'event: error\ndata: {"status": 400, "text": '
+                '"local endpoint returned HTTP 400: request (100209 tokens) exceeds '
+                'the available context size (100096 tokens), try increasing it"}\n\n'
+            )
+            return
+        yield 'data: {"delta": "recovered"}\n\n'
+        yield "data: [DONE]\n\n"
+
+    monkeypatch.setattr(llm_core, "stream_llm", fake_stream)
+
+    async def run():
+        return [
+            chunk
+            async for chunk in llm_core.stream_llm_with_fallback(
+                [("u1", "primary", {}), ("u2", "backup", {})],
+                [{"role": "user", "content": "work"}],
+                max_tokens=0,
+            )
+        ]
+
+    chunks = asyncio.run(run())
+
+    assert calls == [("primary", 0), ("primary", 1024)]
     assert any("recovered" in chunk for chunk in chunks)
     assert not any('"type": "fallback"' in chunk for chunk in chunks)
 
