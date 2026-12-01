@@ -52,6 +52,7 @@ export function wireSelectionControls({
   buildSelectionHintMask, applyImageTool,
   uiModule,
   toggleQuickMask,
+  signal,
 }) {
   document.querySelectorAll('.ge-quick-mask-toggle').forEach(button => {
     button.addEventListener('click', toggleQuickMask);

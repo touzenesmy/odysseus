@@ -33,11 +33,13 @@ let clipboardBindings;
 
 export function wireClipboardAndDrop({
   container, saveState, createLayer, renderLayerPanel, composite,
-  handleImportedImage, uiModule,
+  handleImportedImage, uiModule, signal: sessionSignal,
 }) {
   clipboardBindings?.abort();
-  clipboardBindings = new AbortController();
-  const { signal } = clipboardBindings;
+  const bindings = new AbortController();
+  clipboardBindings = bindings;
+  sessionSignal?.addEventListener('abort', () => bindings.abort(), { once: true });
+  const { signal } = bindings;
   // ── Paste ──
   window.addEventListener('paste', (e) => {
     if (!state.editorOpen || state.container !== container) return;

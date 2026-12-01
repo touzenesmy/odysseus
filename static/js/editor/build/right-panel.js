@@ -26,7 +26,7 @@
  */
 import { state } from '../state.js';
 
-export function buildRightPanel({ controlsHTML, layerPanelHTML }) {
+export function buildRightPanel({ controlsHTML, layerPanelHTML, signal }) {
   const rightPanel = document.createElement('div');
   rightPanel.className = 'ge-right-panel';
 
@@ -194,7 +194,7 @@ export function buildRightPanel({ controlsHTML, layerPanelHTML }) {
     const delta = panelStartX - e.clientX;
     const next = Math.max(160, Math.min(window.innerWidth - 200, panelStartW + delta));
     rightPanel.style.flex = `0 0 ${next}px`;
-  });
+  }, { signal });
   document.addEventListener('mouseup', () => {
     if (!panelResizing) return;
     panelResizing = false;
@@ -203,7 +203,7 @@ export function buildRightPanel({ controlsHTML, layerPanelHTML }) {
       const w = Math.round(rightPanel.getBoundingClientRect().width);
       localStorage.setItem('ge-right-panel-width', String(w));
     } catch {}
-  });
+  }, { signal });
 
   return { rightPanel, controls, layerPanel, panelResize };
 }
