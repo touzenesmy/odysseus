@@ -63,12 +63,14 @@ A customization is not an excuse to retain unrelated duplicated code. Keep the s
 
 ## 6. Execution discipline
 
+**External auditor** means the independent reviewer outside both the executing Qwen session and the Odysseus host (currently Kimi). It is not another model or session on the Odysseus box and must not be contacted through Odysseus session-search tools; the owner relays audit requests and results.
+
 - Work only in `/home/samy/odysseus-dev` on `ImprovementsDev`; PROD is read-only except for its test interpreter.
 - Use small, bounded, dependency-ordered commits. Prefer clean `-x` cherry-picks; use ADAPT only where the fork requires it.
 - Do not blind-rebase, bulk-reset, or adopt a large upstream mega-commit merely to reduce the behind count.
 - Do not weaken or delete a failing regression test to obtain a green gate. Establish whether a failure is pre-existing by testing the base where necessary.
 - Run focused and adjacent suites, import/syntax checks where applicable, and `git diff --check`.
-- Kimi audits the real diff and reproduces the gates; executor narration alone is not acceptance evidence.
+- The external auditor reviews the real diff and reproduces the gates; executor narration alone is not acceptance evidence.
 - No push, deployment, service restart, or PROD edit without an explicit owner request.
 - Keep `ROADMAP.md` and `commit-map.md` current. Record deferred and declined work as decisions, never as completed ports.
 
@@ -87,8 +89,8 @@ The owner trigger **"Continue the work on the Odysseus update"** (or "continue t
 5. **Persist the queue.** Record each row in `ROADMAP.md` with ID, upstream SHA and subject, priority, disposition, dependencies, affected/conflicting files, validation scope, and status (`READY`, `IN-PROGRESS`, `AWAITING-AUDIT`, `ACCEPTED`, `BLOCKED`, `DEFER`, `DECLINE`, or `NOT-APPLICABLE`). No commit may silently disappear.
 6. **Bound the chunk.** Default to one upstream commit. Group only inseparable changes that form one behavior and one test gate. A complex ADAPT, schema/data change, or SUPERSEDE-FORK removal is always its own chunk. Do not turn a whole upstream batch into one mega-chunk.
 7. **Execute completely.** Apply the classified change, preserve intentional customizations, run focused and adjacent gates plus import/syntax and diff checks, create one focused implementation commit, and update the queue and commit map; use a separate focused documentation commit when needed to keep a clean upstream pick verbatim. Never weaken tests or hide new failures.
-8. **Stop for audit after every chunk.** Mark it `AWAITING-AUDIT` and report: base and result SHAs; upstream → local mapping; priority and disposition; exact changed files; conflicts/adaptations and preserved customizations; test commands with pass/fail/skip counts; pre-existing failures; unresolved findings; and the remaining queue. Ask for Kimi/owner audit and do not start the next chunk.
-9. **Stop early on uncertainty.** Expected-HEAD mismatch, unknown dirty files, ambiguous behavioral conflict, unresolved test failure, missing dependency, or a need for history rewriting produces `BLOCKED`, not improvisation. Audit corrections land as new focused commits and receive a fresh audit gate; do not amend them away.
+8. **Stop for audit after every chunk.** Mark it `AWAITING-AUDIT` and report: base and result SHAs; upstream → local mapping; priority and disposition; exact changed files; conflicts/adaptations and preserved customizations; test commands with pass/fail/skip counts; pre-existing failures; unresolved findings; and the remaining queue. Request owner/external-auditor review and do not start the next chunk.
+9. **Stop early on uncertainty.** Expected-HEAD mismatch, unknown dirty files, ambiguous behavioral conflict, unresolved test failure, missing dependency, or a need for history rewriting produces `BLOCKED`, not improvisation. If a handoff references instructions, corrections, or audit results that are not present in the current session or repository, stop and ask the owner for the exact text. Do not search other sessions to reconstruct them. Audit corrections land as new focused commits and receive a fresh audit gate; do not amend them away.
 10. **Finish with a cycle audit.** When the pinned inventory is exhausted, run a whole-range diff/disposition audit. Only after acceptance may the owner choose a separate deployment step. Then pin a new upstream head for the next cycle.
 
 ## 7. Completion condition
@@ -107,7 +109,7 @@ At that point, repeat the cycle from a new pinned upstream head. Convergence is 
 ## 8. Initial decisions carried forward
 
 - The 2026-11-29 13-commit fix batch through `119fe2a3` is accepted and documented.
-- Kimi audit 2026-12-01: C5 (result `8acd368b`), C6 (result `b19956ad`), and the local fork-side fix `47ac6080` are approved with no findings — both chunks are `ACCEPTED`. C7 (upstream `1a7fbc4f`) remains `BLOCKED` on its read-only ADAPT architecture-reconciliation plan, recorded in `ROADMAP.md` (C7 execution card) and pending owner/Kimi plan review; the next driver run executes C7 per the approved plan.
+- Kimi audit 2026-12-01: C5 (result `8acd368b`), C6 (result `b19956ad`), and the local fork-side fix `47ac6080` are approved with no findings — both chunks are `ACCEPTED`. C7 (upstream `1a7fbc4f`) remains `BLOCKED` on its read-only ADAPT architecture-reconciliation plan, recorded in `ROADMAP.md` (C7 execution card) and pending owner/external-auditor plan review; the next driver run executes C7 per the approved plan.
 - Upstream `9fdeb64a` remains declined as a wholesale Settings overhaul; its selected correctness nuggets were intent-ported separately. This does not decline unrelated upstream fixes.
 - `2c7d2585`, `e6bef665`, `0096533c`, `aa182bf8`, `46d902fe`, `3115495e`, and `0cdef27d` remain deferred for the reasons recorded in `ROADMAP.md`; they must be revisited when prerequisites land.
 - The Markdown-editor and large frontend-refactor clusters still require explicit adopt/adapt/decline decisions; selective correctness fixes within them remain eligible.
