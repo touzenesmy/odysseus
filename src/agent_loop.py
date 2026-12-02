@@ -27156,7 +27156,10 @@ async def stream_agent_loop(
             candidate_request_factory=_candidate_request,
             candidate_capability_recovery_factory=_candidate_capability_recovery,
             candidate_route_descriptors=_candidate_route_descriptors,
-            retry_degenerate_stream_once=_terminal_completion_contract,
+            # A repetition-guard 502 is recoverable in every agent round, not
+            # only terminal completion rounds. The transport buffers the first
+            # attempt so its partial output is never emitted before the retry.
+            retry_degenerate_stream_once=True,
         ):
             if not _round_first_event_logged:
                 _round_first_event_logged = True
