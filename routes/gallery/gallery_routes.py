@@ -51,23 +51,6 @@ def _b64_to_pil_image(image_b64: str, *, mode: str = "RGBA"):
         raise HTTPException(400, "Invalid image") from exc
 
 
-def _b64_bytes(value: str, *, label: str = "image") -> bytes:
-    """Decode raw base64 OR a ``data:image/...;base64,`` URL to bytes.
-
-    The image-edit tools post data URLs, while the browser posts raw base64,
-    so every decode site must accept both.
-    """
-    if not value:
-        raise HTTPException(400, f"Missing {label}")
-    text = str(value)
-    if "," in text and text.split(",", 1)[0].startswith("data:"):
-        text = text.split(",", 1)[1]
-    try:
-        return base64.b64decode(text)
-    except Exception as exc:
-        raise HTTPException(400, f"Invalid {label}") from exc
-
-
 async def _json_object(request: Request) -> dict:
     try:
         data = await request.json()
