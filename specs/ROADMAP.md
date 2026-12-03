@@ -47,16 +47,16 @@ The automatic driver is defined in `UPSTREAM-CONVERGENCE.md` §6.1. Resume the f
 
 | ID | Upstream | Subject | Priority | Disposition | Files / fork overlap | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| D01 | `239f09cb` | fix(docker): retry PyPI fetches in realesrgan wheel builder (#6407) | P2 | ADOPT-CLEAN | 1 file, overlap 0 | READY |
+| D01 | `239f09cb` | fix(docker): retry PyPI fetches in realesrgan wheel builder (#6407) | P2 | ADOPT-CLEAN | 1 file, overlap 0 | ACCEPTED 2026-12-03 (result `f565595e`; `bash -n` clean, shellcheck unavailable) |
 | D02 | `9835c1a7` | fix(skills): refuse renaming a skill onto a name the owner already uses (#6941) | P1 | ADOPT-CLEAN | 3 files, overlap 0 | ACCEPTED 2026-12-03 (result `400a3b24`; 6 new + 304 adjacent tests) |
 | D03 | `04f8546d` | fix(search): gallery library per-word search with LIKE escaping (#6584) | P1 | ADOPT-CLEAN | 3 files, overlap 0 | ACCEPTED 2026-12-03 (result `79ae2df6`; 5 new + 19 adjacent tests) |
 | D04 | `76061498` | fix(gallery): validate album rename and image_ids input (#6822) (#6823) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | ACCEPTED 2026-12-03 (result `fb09c920`, cleanup `5dac2089`; ADAPT — one add/add conflict resolved to the upstream helpers only, 23 + 28 tests) |
-| D05 | `a797cee0` | fix(cookbook): diagnose vLLM serves on an NVIDIA driver that is too old (#6727) (#6728) | P1 | ADAPT | 3 files, overlap 2 | READY |
+| D05 | `a797cee0` | fix(cookbook): diagnose vLLM serves on an NVIDIA driver that is too old (#6727) (#6728) | P1 | ADAPT | 3 files, overlap 2 | ACCEPTED 2026-12-03 (result `382691b3`; clean pick, 23 cookbook/vLLM tests) |
 | D06 | `9276db9c` | fix(models): skip non-chat models when resolving chat defaults (#6907) | P1 | ADOPT-CLEAN | 2 files, overlap 1 | ACCEPTED 2026-12-03 (result `2f2910ca`; 22 adjacent tests) |
-| D07 | `72e8520f` | fix(models): honor visible pinned IDs in route selection (#6922) | P1 | ADAPT | 4 files, overlap 2 | READY |
+| D07 | `72e8520f` | fix(models): honor visible pinned IDs in route selection (#6922) | P1 | ADAPT | 4 files, overlap 2 | ACCEPTED 2026-12-03 (result `8a689fa2`; 13 new + 19 adjacent tests, 1 pre-existing skip) |
 | D08 | `ef3467e8` | fix(tasks): render daily brief calendars in local time (#6926) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | ACCEPTED 2026-12-03 (result `a1dd15e9`; 7 new + 18 adjacent tests) |
-| D09 | `64b457dc` | fix(tests): read static sources as UTF-8 in the static assertion tests (#6850) | P2 | ADOPT (test-only) | 8 files, overlap 0 | READY |
-| D10 | `6a43cf23` | tests: make hardcoded /tmp assertions OS-neutral (#6864) | P2 | ADOPT (test-only) | 2 files, overlap 1 | READY |
+| D09 | `64b457dc` | fix(tests): read static sources as UTF-8 in the static assertion tests (#6850) | P2 | ADOPT (test-only) | 8 files, overlap 0 | ACCEPTED 2026-12-03 (result `d9229abf`; 31 tests across all 8 touched files) |
+| D10 | `6a43cf23` | tests: make hardcoded /tmp assertions OS-neutral (#6864) | P2 | ADOPT (test-only) | 2 files, overlap 1 | ACCEPTED 2026-12-03 (result `2071e275`; 75 tests across both touched files) |
 | D11 | `23a48057` | tests: skip the 0o600 file-mode assert on Windows (#6892) | P2 | NOT-APPLICABLE | 1 file | N/A (Linux deployment, no Windows CI) |
 | D12 | `cb26ccd9` | test: skip native bash tool tests on Windows (#6872) | P2 | NOT-APPLICABLE | 2 files | N/A (same) |
 | D13 | `53532417` | fix(chat): warn before regenerate/resend/edit deletes later messages; offer fork (#6225) | P1 | ADAPT | 5 files, overlap 3, 769/50 | READY (own chunk) |
@@ -75,8 +75,8 @@ The automatic driver is defined in `UPSTREAM-CONVERGENCE.md` §6.1. Resume the f
 | D26 | `cad14f81` | fix(documents): preserve the selected chat mode on open (#6945) | P1 | ADOPT-CLEAN | 1 file, overlap 1, 0/10 | ACCEPTED 2026-12-03 (result `edc85140`; 60 adjacent tests, `node --check` clean) |
 | D27 | `596e1421` | fix(ui): let confirm-dialog buttons grow to fit wrapped labels (#6617) | P2 | ADAPT | 4 files, overlap 3 | READY |
 | D28 | `1e34f938` | fix(chat): export the complete conversation across PDF pages (#6921) | P1 | ADAPT | 4 files, overlap 2 | READY |
-| D29 | `06c1e71f` | fix(research): typeset math in visual reports with the shared renderer (#6929) | P1 | ADOPT-CLEAN | 4 files, overlap 0 | ACCEPTED 2026-12-03 (result `ac5e619a`; 19 non-browser tests; browser harness 6 failed on the established missing-`chromium_headless_shell-1234` environment revision, not a regression) |
-| D30 | `3efbecd5` | fix(skills): restore the source editor from test results (#6931) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | ACCEPTED 2026-12-03 (result `cd746525`; 21 passed, 6 browser tests blocked by the same missing browser revision) |
+| D29 | `06c1e71f` | fix(research): typeset math in visual reports with the shared renderer (#6929) | P1 | ADOPT-CLEAN | 4 files, overlap 0 | ACCEPTED 2026-12-03 (result `ac5e619a`; 19 non-browser tests; browser harness re-verified green after installing `chromium_headless_shell-1234` — 12/12 across D29+D30 browser suites) |
+| D30 | `3efbecd5` | fix(skills): restore the source editor from test results (#6931) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | ACCEPTED 2026-12-03 (result `cd746525`; 21 non-browser passes; the 6 browser tests pass after installing `chromium_headless_shell-1234`) |
 | D31 | `b7ab0a37` | fix(modals): keep restored settings and theme windows open (#6924) | P1 | ADAPT | 8 files, overlap 4 | READY |
 | D32 | `77964b00` | fix(ui): keep the confirm dialog's OK button in line with the others (#6782) | P2 | ADAPT (pairs with D27) | 5 files, overlap 4 | READY |
 | D33 | `d47d85d8` | fix(history): only accept user/assistant string messages on the session message route (#6826) (#6827) | P1 | ADOPT-CLEAN | 2 files, overlap 1 | ACCEPTED 2026-12-03 (result `e4f384b7`; 9 new + 12 adjacent tests) |
@@ -86,7 +86,7 @@ The automatic driver is defined in `UPSTREAM-CONVERGENCE.md` §6.1. Resume the f
 | D37 | `968526e7` | style(settings): widen the per-model fields | P2 | ADOPT-CLEAN | 1 file, overlap 1, 1/1 | READY |
 | D38 | `1844b084` | refactor(cookbook): move endpoint registration out of the routes closure (#7031) | P2 | DEFER | 5 files, 371/309 | DEFER (refactor, no behavior fix) |
 | D39 | `e4cc8efa` | fix(search): keep reasoning out of web search queries and stop misrouting named targets (#7054) | P1 | ADAPT | 14 files, overlap 4 | READY |
-| D40 | `37454f9d` | fix: recognize Conifer as a known provider endpoint (#6429) | P2 | ADOPT-CLEAN | 5 files, overlap 2 | READY |
+| D40 | `37454f9d` | fix: recognize Conifer as a known provider endpoint (#6429) | P2 | ADOPT-CLEAN | 5 files, overlap 2 | ACCEPTED 2026-12-03 (result `2dc35bba`; 113 provider/endpoint tests) |
 | D41 | `1c150909` | fix(calendar): render multi-day events within their day cells (#6948) | P1 | ADOPT-CLEAN | 4 files, overlap 0 | ACCEPTED 2026-12-03 (result `b50a1d85`; 56 + 64 adjacent tests, `node --check` clean) |
 | D42 | `34e4666f` | fix(agent): sanitize tool message predecessors to prevent provider errors (#6476) | P1 | ADAPT | 2 files, overlap 2 | ACCEPTED 2026-12-03 (result `c59988c0`; ADAPT — compactor conflict merged keeping the fork empty-turn filter inside upstream's normalizer, 50 + 110 tests, 1 documented skip for unported `444b60d1` image-history compaction) |
 | D43 | `0276e15f` | docs(maintainers): define the feature proposal workflow (#7000) | P2 | DECLINE | 6 files | DECLINE (upstream maintainer docs; fork uses `specs/`) |
