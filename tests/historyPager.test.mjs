@@ -93,6 +93,7 @@ function harness({ onFetch = null, page = { offset: 24, limit: 24, has_more_befo
         box.scrollHeight += streamFrame;
       }
       resolve({
+        ok: true,
         json: async () => ({
           history: [
             { role: 'user', content: 'older-1' },
