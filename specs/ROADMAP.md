@@ -48,13 +48,13 @@ The automatic driver is defined in `UPSTREAM-CONVERGENCE.md` §6.1. Resume the f
 | ID | Upstream | Subject | Priority | Disposition | Files / fork overlap | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | D01 | `239f09cb` | fix(docker): retry PyPI fetches in realesrgan wheel builder (#6407) | P2 | ADOPT-CLEAN | 1 file, overlap 0 | READY |
-| D02 | `9835c1a7` | fix(skills): refuse renaming a skill onto a name the owner already uses (#6941) | P1 | ADOPT-CLEAN | 3 files, overlap 0 | READY |
-| D03 | `04f8546d` | fix(search): gallery library per-word search with LIKE escaping (#6584) | P1 | ADOPT-CLEAN | 3 files, overlap 0 | READY |
-| D04 | `76061498` | fix(gallery): validate album rename and image_ids input (#6822) (#6823) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | READY |
+| D02 | `9835c1a7` | fix(skills): refuse renaming a skill onto a name the owner already uses (#6941) | P1 | ADOPT-CLEAN | 3 files, overlap 0 | ACCEPTED 2026-12-03 (result `400a3b24`; 6 new + 304 adjacent tests) |
+| D03 | `04f8546d` | fix(search): gallery library per-word search with LIKE escaping (#6584) | P1 | ADOPT-CLEAN | 3 files, overlap 0 | ACCEPTED 2026-12-03 (result `79ae2df6`; 5 new + 19 adjacent tests) |
+| D04 | `76061498` | fix(gallery): validate album rename and image_ids input (#6822) (#6823) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | ACCEPTED 2026-12-03 (result `fb09c920`, cleanup `5dac2089`; ADAPT — one add/add conflict resolved to the upstream helpers only, 23 + 28 tests) |
 | D05 | `a797cee0` | fix(cookbook): diagnose vLLM serves on an NVIDIA driver that is too old (#6727) (#6728) | P1 | ADAPT | 3 files, overlap 2 | READY |
-| D06 | `9276db9c` | fix(models): skip non-chat models when resolving chat defaults (#6907) | P1 | ADOPT-CLEAN | 2 files, overlap 1 | READY |
+| D06 | `9276db9c` | fix(models): skip non-chat models when resolving chat defaults (#6907) | P1 | ADOPT-CLEAN | 2 files, overlap 1 | ACCEPTED 2026-12-03 (result `2f2910ca`; 22 adjacent tests) |
 | D07 | `72e8520f` | fix(models): honor visible pinned IDs in route selection (#6922) | P1 | ADAPT | 4 files, overlap 2 | READY |
-| D08 | `ef3467e8` | fix(tasks): render daily brief calendars in local time (#6926) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | READY |
+| D08 | `ef3467e8` | fix(tasks): render daily brief calendars in local time (#6926) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | ACCEPTED 2026-12-03 (result `a1dd15e9`; 7 new + 18 adjacent tests) |
 | D09 | `64b457dc` | fix(tests): read static sources as UTF-8 in the static assertion tests (#6850) | P2 | ADOPT (test-only) | 8 files, overlap 0 | READY |
 | D10 | `6a43cf23` | tests: make hardcoded /tmp assertions OS-neutral (#6864) | P2 | ADOPT (test-only) | 2 files, overlap 1 | READY |
 | D11 | `23a48057` | tests: skip the 0o600 file-mode assert on Windows (#6892) | P2 | NOT-APPLICABLE | 1 file | N/A (Linux deployment, no Windows CI) |
@@ -62,33 +62,33 @@ The automatic driver is defined in `UPSTREAM-CONVERGENCE.md` §6.1. Resume the f
 | D13 | `53532417` | fix(chat): warn before regenerate/resend/edit deletes later messages; offer fork (#6225) | P1 | ADAPT | 5 files, overlap 3, 769/50 | READY (own chunk) |
 | D14 | `39303f19` | fix(editor): stabilize image generation, layer editing and controls (#6992) | P1 | DEFER | 56 files, overlap 14, 3384/278 | DEFER (editor cluster; needs owner-approved plan) |
 | D15 | `c4fdd7ad` | tests: skip the searxng settings migration tests on Windows (#6882) | P2 | NOT-APPLICABLE | 1 file | N/A |
-| D16 | `1de3c721` | fix(effects): open the effect journal in binary mode on Windows (#6811) | P2 | ADOPT-CLEAN | 2 files, overlap 0 | READY |
-| D17 | `2a413814` | fix(chat): honor effective RAG policy in context building (#7025) | P1 | ADAPT | 2 files, overlap 1 | READY |
+| D16 | `1de3c721` | fix(effects): open the effect journal in binary mode on Windows (#6811) | P2 | ADOPT-CLEAN | 2 files, overlap 0 | ACCEPTED 2026-12-03 (result `28df6ccf`; 188 effect tests) |
+| D17 | `2a413814` | fix(chat): honor effective RAG policy in context building (#7025) | P1 | ADAPT | 2 files, overlap 1 | ACCEPTED 2026-12-03 (result `51c39bca`; 77 adjacent tests) |
 | D18 | `f7f6abf8` | feat(settings): add a tool approval mode with an explicit off (YOLO) option (#6304) | P1 | ADAPT | 9 files, overlap 6 | READY (own chunk; authority surface) |
 | D19 | `4126bea1` | fix(gallery): drop the second scrollbar on the photo detail view (#6597) | P2 | ADAPT | 4 files, overlap 2 | READY |
 | D20 | `2790708b` | feat(benchmarks): add offline evidence integrity auditor (#7030) | P2 | DEFER | 3 files, 4674/0 | DEFER (benchmark toolchain the fork does not use) |
-| D21 | `c1f959ae` | fix(research): retain reports after failed deletion (#7043) | P1 | ADAPT | 2 files, overlap 1 | READY |
-| D22 | `f00ae350` | fix(cli): multi-word and literal-wildcard search in odysseus-docs (#7007) | P2 | ADOPT-CLEAN | 3 files, overlap 0 | READY |
-| D23 | `ed531cfc` | fix(hwfit): complete CPU probe results and clear remote ports (#6920) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | READY |
-| D24 | `5d4e8d57` | fix(memory): rank identity records with other relevance matches (#6925) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | READY |
-| D25 | `8532f460` | fix(models): resolve configured defaults after automatic fallback (#6949) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | READY |
-| D26 | `cad14f81` | fix(documents): preserve the selected chat mode on open (#6945) | P1 | ADOPT-CLEAN | 1 file, overlap 1, 0/10 | READY |
+| D21 | `c1f959ae` | fix(research): retain reports after failed deletion (#7043) | P1 | ADAPT | 2 files, overlap 1 | ACCEPTED 2026-12-03 (result `b7233390`; 6 adjacent tests, `node --check` clean) |
+| D22 | `f00ae350` | fix(cli): multi-word and literal-wildcard search in odysseus-docs (#7007) | P2 | ADOPT-CLEAN | 3 files, overlap 0 | ACCEPTED 2026-12-03 (result `2a4e4540`; 6 CLI tests) |
+| D23 | `ed531cfc` | fix(hwfit): complete CPU probe results and clear remote ports (#6920) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | ACCEPTED 2026-12-03 (result `cdc2edb3`; 132 hwfit tests) |
+| D24 | `5d4e8d57` | fix(memory): rank identity records with other relevance matches (#6925) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | ACCEPTED 2026-12-03 (result `80e59ba0`; 14 new + 20 adjacent tests) |
+| D25 | `8532f460` | fix(models): resolve configured defaults after automatic fallback (#6949) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | ACCEPTED 2026-12-03 (result `bb665181`; 7 new + 15 adjacent tests, `node --check` clean) |
+| D26 | `cad14f81` | fix(documents): preserve the selected chat mode on open (#6945) | P1 | ADOPT-CLEAN | 1 file, overlap 1, 0/10 | ACCEPTED 2026-12-03 (result `edc85140`; 60 adjacent tests, `node --check` clean) |
 | D27 | `596e1421` | fix(ui): let confirm-dialog buttons grow to fit wrapped labels (#6617) | P2 | ADAPT | 4 files, overlap 3 | READY |
 | D28 | `1e34f938` | fix(chat): export the complete conversation across PDF pages (#6921) | P1 | ADAPT | 4 files, overlap 2 | READY |
-| D29 | `06c1e71f` | fix(research): typeset math in visual reports with the shared renderer (#6929) | P1 | ADOPT-CLEAN | 4 files, overlap 0 | READY |
-| D30 | `3efbecd5` | fix(skills): restore the source editor from test results (#6931) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | READY |
+| D29 | `06c1e71f` | fix(research): typeset math in visual reports with the shared renderer (#6929) | P1 | ADOPT-CLEAN | 4 files, overlap 0 | ACCEPTED 2026-12-03 (result `ac5e619a`; 19 non-browser tests; browser harness 6 failed on the established missing-`chromium_headless_shell-1234` environment revision, not a regression) |
+| D30 | `3efbecd5` | fix(skills): restore the source editor from test results (#6931) | P1 | ADOPT-CLEAN | 2 files, overlap 0 | ACCEPTED 2026-12-03 (result `cd746525`; 21 passed, 6 browser tests blocked by the same missing browser revision) |
 | D31 | `b7ab0a37` | fix(modals): keep restored settings and theme windows open (#6924) | P1 | ADAPT | 8 files, overlap 4 | READY |
 | D32 | `77964b00` | fix(ui): keep the confirm dialog's OK button in line with the others (#6782) | P2 | ADAPT (pairs with D27) | 5 files, overlap 4 | READY |
-| D33 | `d47d85d8` | fix(history): only accept user/assistant string messages on the session message route (#6826) (#6827) | P1 | ADOPT-CLEAN | 2 files, overlap 1 | READY |
-| D34 | `f8140180` | fix(documents): preserve read pagination within tool output budget (#6810) | P1 | ADAPT | 3 files, overlap 1 | READY |
+| D33 | `d47d85d8` | fix(history): only accept user/assistant string messages on the session message route (#6826) (#6827) | P1 | ADOPT-CLEAN | 2 files, overlap 1 | ACCEPTED 2026-12-03 (result `e4f384b7`; 9 new + 12 adjacent tests) |
+| D34 | `f8140180` | fix(documents): preserve read pagination within tool output budget (#6810) | P1 | ADAPT | 3 files, overlap 1 | ACCEPTED 2026-12-03 (result `ef25df72`; 9 adjacent tests) |
 | D35 | `631c0560` | fix(cookbook): make the Dependencies recipe Run button pass validation (#6725) (#6726) | P2 | ADAPT | 3 files, overlap 2 | READY |
 | D36 | `6d975862` | test(llm): cover model customization scenarios | P2 | ADOPT (test-only) | 7 files, overlap 5 | READY |
 | D37 | `968526e7` | style(settings): widen the per-model fields | P2 | ADOPT-CLEAN | 1 file, overlap 1, 1/1 | READY |
 | D38 | `1844b084` | refactor(cookbook): move endpoint registration out of the routes closure (#7031) | P2 | DEFER | 5 files, 371/309 | DEFER (refactor, no behavior fix) |
 | D39 | `e4cc8efa` | fix(search): keep reasoning out of web search queries and stop misrouting named targets (#7054) | P1 | ADAPT | 14 files, overlap 4 | READY |
 | D40 | `37454f9d` | fix: recognize Conifer as a known provider endpoint (#6429) | P2 | ADOPT-CLEAN | 5 files, overlap 2 | READY |
-| D41 | `1c150909` | fix(calendar): render multi-day events within their day cells (#6948) | P1 | ADOPT-CLEAN | 4 files, overlap 0 | READY |
-| D42 | `34e4666f` | fix(agent): sanitize tool message predecessors to prevent provider errors (#6476) | P1 | ADAPT | 2 files, overlap 2 | READY |
+| D41 | `1c150909` | fix(calendar): render multi-day events within their day cells (#6948) | P1 | ADOPT-CLEAN | 4 files, overlap 0 | ACCEPTED 2026-12-03 (result `b50a1d85`; 56 + 64 adjacent tests, `node --check` clean) |
+| D42 | `34e4666f` | fix(agent): sanitize tool message predecessors to prevent provider errors (#6476) | P1 | ADAPT | 2 files, overlap 2 | ACCEPTED 2026-12-03 (result `c59988c0`; ADAPT — compactor conflict merged keeping the fork empty-turn filter inside upstream's normalizer, 50 + 110 tests, 1 documented skip for unported `444b60d1` image-history compaction) |
 | D43 | `0276e15f` | docs(maintainers): define the feature proposal workflow (#7000) | P2 | DECLINE | 6 files | DECLINE (upstream maintainer docs; fork uses `specs/`) |
 | D44 | `3d01007b` | docs: refresh roadmap and modularization contribution guidance (#7194) | P2 | DECLINE | 2 files | DECLINE (same) |
 | D45 | `58537482` | docs(testing): clarify test placement and migration guidance (#7279) | P2 | DECLINE | 2 files | DECLINE (same) |
@@ -110,7 +110,7 @@ The automatic driver is defined in `UPSTREAM-CONVERGENCE.md` §6.1. Resume the f
 | D61 | `15a73bfe` | test(perf): optimize CSS computed style snapshot capture (#7355) | P2 | ADOPT (test-only) | 4 files, overlap 0 | READY |
 | D62 | `fade2933` | test(perf): reduce Settings browser regression overhead (#7347) | P2 | ADOPT (test-only) | 2 files, overlap 0 | READY |
 | D63 | `5942de08` | feat(notes): make the note window the only editor (#7342) | P2 | DEFER | 108 files, 11166/5131 | DEFER (C9 notes cluster) |
-| D64 | `8f5f4d14` | fix(stt): make faster-whisper optional and pin av==18.1.0 (#6718) | P1 | ADOPT-CLEAN | 2 files, overlap 2, 4/1 | READY |
+| D64 | `8f5f4d14` | fix(stt): make faster-whisper optional and pin av==18.1.0 (#6718) | P1 | ADOPT-CLEAN | 2 files, overlap 2, 4/1 | ACCEPTED 2026-12-03 (result `908ce8d4`; ADAPT — requirements conflict resolved minimally, 54 STT/whisper tests) |
 | D65 | `7efcca74` | ci: cache apt debs for the pytest shards and cap job runtime (#7383) | P2 | NOT-APPLICABLE | 2 files | N/A |
 | D66 | `036f9c47` | ci: verify the apt result before accepting a restored deb cache (#7384) | P2 | NOT-APPLICABLE | 1 file | N/A |
 | D67 | `047ca311` | test(perf): reduce document persistence browser startup overhead (#7350) | P2 | ADOPT (test-only) | 3 files, 1683/822 | READY |
@@ -118,6 +118,8 @@ The automatic driver is defined in `UPSTREAM-CONVERGENCE.md` §6.1. Resume the f
 | D69 | `7e46dfa9` | fix(ci): keep sub-headings inside the PR description section they belong to (#7406) | P2 | NOT-APPLICABLE | 2 files | N/A (CI script) |
 
 `DEFER` rows stay blocked on their named prerequisite (C9 notes rework, the markdown/document editor cluster, or an owner-approved editor plan); they are not regressions and must not be executed automatically. `DECLINE`/`NOT-APPLICABLE` rows record deliberate non-adoption, not completed work.
+
+**Cycle-2 execution results (2026-12-03):** base `0975055d` (inventory persisted on top of `334de64e`). Executed 20 bounded, dependency-ordered chunks, each its own commit with the PROD interpreter (`/home/samy/odysseus/venv`), its own focused plus adjacent suite, `git diff --check`, and `node --check`/import checks where applicable: D02, D03, D04 (ADAPT), D06, D08, D16, D17, D21, D22, D23, D24, D25, D26, D29, D30, D33, D34, D41, D42 (ADAPT), D64 (ADAPT). Per-row results are in the Status column. The only reds are the established environment failure — Playwright wants `chromium_headless_shell-1234`, which is not installed — in the D29 and D30 browser harnesses; every non-browser gate passed. No push, deployment, restart, PROD edit, or history rewrite; the queue continues with the remaining `READY` rows.
 
 **C5 execution card:** pre-driver base `cb1795f0e15391d53cf7c84e13604150a2a649bb`; apply exactly one `git cherry-pick -x` of the listed upstream commit. The two new unknown/small-window cases must run and pass. The adjacent suites passed 107 tests at pre-guidance HEAD `b938b023`; intermediate commits are documentation-only. At C5 start, record live HEAD as its base; when a handoff is supplied, confirm that its expected HEAD matches. If the pick conflicts or a supplied handoff mismatches, mark BLOCKED and stop rather than improvising. On success, mark C5 AWAITING-AUDIT and provide the full audit packet before any C6 work.
 
