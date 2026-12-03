@@ -25,7 +25,9 @@ const source = await readFile(new URL('../static/js/sessions.js', import.meta.ur
 const startA = source.indexOf('function _historyPageLimit()');
 const endA = source.indexOf('function _addHistoryMessageWithFullRenderer');
 const startB = source.indexOf('function _clearHistoryPager()');
-const endB = source.indexOf('function _getIncognitoIds()');
+// Stop before the print-export helper so the slice stays a plain function
+// body for new Function (its `export` keyword would be a syntax error).
+const endB = source.indexOf('export async function prepareHistoryForPrint');
 assert.ok(startA > 0 && endA > startA && startB > 0 && endB > startB, 'pager source anchors not found');
 const pagerSource =
   'var _historyPager = null;\n' +
