@@ -1144,11 +1144,14 @@ def selected_tools_for_request(message: str) -> frozenset[str] | None:
         return frozenset({"manage_settings"})
     web_lookup_fallback = False
     if (
-        re.search(r"\b(?:look\s*up|search|find)\b", text, re.I)
-        and re.search(
-            r"\b(?:current|latest|today(?:'s)?|right\s+now|this\s+(?:week|month|year))\b",
-            text,
-            re.I,
+        any(
+            re.search(r"\b(?:look\s*up|search|find)\b", clause, re.I)
+            and re.search(
+                r"\b(?:current|latest|today(?:'s)?|right\s+now|this\s+(?:week|month|year))\b",
+                clause,
+                re.I,
+            )
+            for clause in re.split(r"[\r\n.!?;]+", text)
         )
         and not re.search(r"\bhttps?://", text, re.I)
         and not re.match(
@@ -1970,16 +1973,20 @@ def selected_tools_for_request(message: str) -> frozenset[str] | None:
         text,
         flags=re.I,
     )
-    if (
-        re.search(r"\b(?:email|message|mail)\b", text, re.I)
-        and re.search(r"\b(?:find|search|look\s+for|locate)\b", text, re.I)
-        and re.search(r"\b(?:read|open)\b", text, re.I)
+    if any(
+        re.search(r"\b(?:email|message|mail)\b", clause, re.I)
+        and re.search(r"\b(?:find|search|look\s+for|locate)\b", clause, re.I)
+        and re.search(r"\b(?:read|open)\b", clause, re.I)
         and not re.search(
             r"\b(?:draft|send|reply|respond|forward|archive|delete|modify)\b",
-            _email_read_only_text,
+            clause,
             re.I,
         )
+        for clause in re.split(r"[\r\n.!?;]+", _email_read_only_text)
     ):
+        # The complete email-read operation must be explicit in one clause.
+        # Do not combine a coding brief's "Commit message" with unrelated
+        # find/read instructions elsewhere in the payload.
         return frozenset({"search_emails", "read_email"})
     if (
         re.match(r"^\s*" + _REQUEST_PREFIX + r"(?:what|which|show|list|check|any)\b", text, re.I)
@@ -4687,19 +4694,22 @@ def broad_web_briefing_request(message: str) -> bool:
         return True
     if re.search(r"\b(?:find|gather|look\s+for)\s+(?:supporting\s+)?evidence\b", text, re.I):
         return True
-    if (
-        re.search(r"\b(?:latest|recent|current|today(?:'s)?|right\s+now)\b", text, re.I)
+    clauses = re.split(r"[\r\n.!?;]+", text)
+    if any(
+        re.search(r"\b(?:latest|recent|current|today(?:'s)?|right\s+now)\b", clause, re.I)
         and re.search(
             r"\b(?:developments?|updates?|trends?|breakthroughs?|events?|stories|"
             r"recommendations?|reviews?|best|compare|comparison)\b",
-            text,
+            clause,
             re.I,
         )
+        for clause in clauses
     ):
         return True
-    return bool(
-        re.search(r"\b(?:recommend|best)\b", text, re.I)
-        and re.search(r"\b(?:current|latest|today|right\s+now|reviews?)\b", text, re.I)
+    return any(
+        re.search(r"\b(?:recommend|best)\b", clause, re.I)
+        and re.search(r"\b(?:current|latest|today|right\s+now|reviews?)\b", clause, re.I)
+        for clause in clauses
     )
 
 
@@ -4868,11 +4878,15 @@ def requested_capabilities(message: str, history: Iterable = (), *, active_docum
             if selected else frozenset()
         )
         return selected_families or frozenset({"search_browser"})
-    if (
-        re.search(r"\b(?:latest|recent|current|today(?:'s)?)\b", text, re.I)
-        and re.search(r"\b(?:info(?:rmation)?|news|nees|updates?)\b", text, re.I)
-        and not names_personal_store(text)
+    if any(
+        re.search(r"\b(?:latest|recent|current|today(?:'s)?)\b", clause, re.I)
+        and re.search(r"\b(?:info(?:rmation)?|news|nees|updates?)\b", clause, re.I)
+        and not names_personal_store(clause)
+        for clause in re.split(r"[\r\n.!?;]+", text)
     ):
+        # Current-information intent must be local to one request clause. A
+        # multiline coding brief can say "current" in one section and "update"
+        # in another without asking for a public-Web lookup.
         # A named personal store out-ranks the broad-briefing route; the
         # guard above lets those fall through to the family grammar.
         # Broad current-information requests still require live Web evidence.
@@ -5679,10 +5693,17 @@ def requested_capabilities(message: str, history: Iterable = (), *, active_docum
             # Creating a local artifact does not replace the explicitly named
             # external source needed to populate it.
             families.add("search_browser")
-        elif (
-            re.search(r"\bgithub\b", text, re.I)
-            and re.search(r"\b(?:repositor(?:y|ies)|repos?|contributors?|commits?|pushed_at)\b", text, re.I)
+        elif any(
+            re.search(r"\bgithub\b", clause, re.I)
+            and re.search(
+                r"\b(?:repositor(?:y|ies)|repos?|contributors?|commits?|pushed_at)\b",
+                clause,
+                re.I,
+            )
+            for clause in re.split(r"[\r\n.!?;]+", text)
         ):
+            # A GitHub host on one line and repository instructions on another
+            # are common in coding briefs; they do not request a Web lookup.
             families.add("search_browser")
         return frozenset(families)
     if re.match(
@@ -6417,6 +6438,12 @@ def resolve_turn_contract(*, capabilities: Iterable[str], schemas: Iterable[dict
     if 'search_emails' in selected:
         selected.update({'read_email', 'download_attachment', 'list_email_accounts'})
     selected.update(canonical_tool(n) for n in always_available_tools)
+    # Offer only dynamic MCP operations already sealed by trusted request
+    # admission. Tool discovery and model routing never create these grants.
+    from src.agent_runtime.authority import active_request_authority
+    sealed_authority = active_request_authority()
+    if sealed_authority is not None:
+        selected.update(g.tool for g in sealed_authority.grants if g.tool.startswith("mcp__"))
     selected.update(canonical_tool(n) for n in warm_tools if str(n or "").strip())
     # Controls are neutral; enabling Web is permission, never a requested family.
     if selected:

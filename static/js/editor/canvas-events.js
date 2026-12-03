@@ -45,10 +45,12 @@ import {
 
 let canvasWindowBindings;
 
-export function wireCanvasEvents({ canvasArea, beginDraw, continueDraw, endDraw, cancelDraw, updateBrushCursor, updateEyedropperPreview, syncZoomControls, onViewportChange }) {
+export function wireCanvasEvents({ canvasArea, beginDraw, continueDraw, endDraw, cancelDraw, updateBrushCursor, updateEyedropperPreview, syncZoomControls, onViewportChange, signal: sessionSignal }) {
   canvasWindowBindings?.abort();
-  canvasWindowBindings = new AbortController();
-  const { signal } = canvasWindowBindings;
+  const bindings = new AbortController();
+  canvasWindowBindings = bindings;
+  sessionSignal?.addEventListener('abort', () => bindings.abort(), { once: true });
+  const { signal } = bindings;
   let suppressMouseUntil = 0;
   // Mouse — mousedown stays on the canvas; mousemove/up are bound to
   // the WINDOW so a drag can continue (and end) past the canvas edge.

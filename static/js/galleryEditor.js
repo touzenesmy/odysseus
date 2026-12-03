@@ -234,6 +234,19 @@ let _selectionBoundaryCache = null;
 let _selectionNudgeTimer = null;
 let _selectionNudgeHistorySaved = false;
 let _renderSavedSelectionsMenu = null;
+// One AbortController per openEditor() session. Every window/document
+// listener, observer and body-level overlay installed for that session is
+// tied to its signal, and closeEditor() aborts it. Without this they stayed
+// registered across reopens and kept running against detached DOM.
+let _editorSession = null;
+
+function _editorSessionSignal() {
+  return _editorSession?.signal;
+}
+
+function _onEditorSessionEnd(fn) {
+  _editorSession?.signal.addEventListener('abort', fn, { once: true });
+}
 
 function _cancelSamQuery(showToast = true) {
   if (!_samAbortController) return false;
@@ -242,8 +255,11 @@ function _cancelSamQuery(showToast = true) {
   return true;
 }
 
+// _buildEditor() puts the `gallery-editor` class on the container itself and
+// closeEditor() leaves it there, so the class says nothing about whether the
+// editor is mounted. Its body element only exists while it is.
 function _galleryEditMounted() {
-  return !!document.querySelector('#gallery-editor-container .gallery-editor');
+  return !!document.querySelector('#gallery-editor-container > .ge-editor-body');
 }
 
 if (!window.__galleryEditEscHardGuardInstalled) {
@@ -5578,6 +5594,7 @@ function _wireInpaintPopoverWindow() {
 // ── Build DOM ──
 
 function _buildEditor(container) {
+  const signal = _editorSessionSignal();
   document.querySelectorAll('body > #ge-save-menu').forEach(el => el.remove());
   container.innerHTML = '';
   container.className = 'gallery-editor';
@@ -5586,6 +5603,7 @@ function _buildEditor(container) {
   // the big tool-switch handler stays here so it can touch module state.
   let canvasNavigation = null;
   const { toolbar, toolKeyMap: _toolKeyMap } = _buildToolbar({
+    signal,
     currentTool: state.tool,
     onClearSelection: (which) => {
       if (which === 'lasso') {
@@ -5900,6 +5918,7 @@ function _buildEditor(container) {
   // Canvas events (mouse + touch + pinch-zoom + pan) — full
   // implementation in editor/canvas-events.js.
   canvasNavigation = wireCanvasEvents({
+    signal,
     canvasArea,
     beginDraw: _beginDraw,
     continueDraw: _continueDraw,
@@ -5928,6 +5947,7 @@ function _buildEditor(container) {
   // Right panel (controls + layers + resize handle) — full
   // implementation in editor/build/right-panel.js.
   const { rightPanel, controls, layerPanel } = buildRightPanel({
+    signal,
     controlsHTML: _controlsHTML,
     layerPanelHTML: _layerPanelHTML,
   });
@@ -5938,7 +5958,7 @@ function _buildEditor(container) {
 
   // Slider UX (expand-while-using, floating bubble, click-to-type) —
   // full implementation in editor/slider-ux.js.
-  wireSliderUx({ registerDocClickAway: _registerDocClickAway });
+  wireSliderUx({ registerDocClickAway: _registerDocClickAway, signal });
 
   // Shortcuts cheatsheet popover — full implementation in
   // editor/shortcuts-popover.js. (Dead `_makeShortcutsDraggable`
@@ -6140,6 +6160,7 @@ function _buildEditor(container) {
   // Export/Download/Project, Edge popup, cross-dropdown coordination) —
   // full implementation in editor/wire-topbar.js.
   wireTopbar({
+    signal,
     undo, redo,
     toggleHistoryPanel: _toggleHistoryPanel,
     toggleCompare: _toggleCompare,
@@ -6220,6 +6241,7 @@ function _buildEditor(container) {
     container,
     apiBase: API_BASE,
     openCookbookForImg2img: () => _openCookbookForImg2img(),
+    signal,
   });
 
   document.getElementById('ge-save').addEventListener('click', async () => {
@@ -6283,7 +6305,7 @@ function _buildEditor(container) {
 
   // Topbar overflow + canvas-size badge — full implementation in
   // editor/wire-topbar-overflow.js.
-  wireTopbarOverflow({ container, registerDocClickAway: _registerDocClickAway });
+  wireTopbarOverflow({ container, registerDocClickAway: _registerDocClickAway, signal });
 
   // Topbar dropdown menus (Image, Filter, Resize) + the resize-canvas
   // helpers — full implementation in editor/wire-topbar-menus.js. The
@@ -6350,6 +6372,7 @@ function _buildEditor(container) {
   // Per-tool Opacity / Flow / Softness sliders (Eraser / Brush /
   // Clone) — full implementation in editor/stroke-tool-sliders.js.
   wireStrokeToolSliders({
+    signal,
     onPresetApplied: () => {
       _brushSizeSync(null);
       const values = {
@@ -6413,6 +6436,7 @@ function _buildEditor(container) {
   // Lasso + Magic Wand panel controls — full implementation in
   // editor/wire-selection-controls.js.
   wireSelectionControls({
+    signal,
     composite,
     invertSelection: _invertSelection,
     lassoDeleteSelection: _lassoDeleteSelection,
@@ -6527,11 +6551,12 @@ function _buildEditor(container) {
     e.preventDefault();
     e.stopPropagation();
     e.stopImmediatePropagation();
-  }, true);
+  }, { capture: true, signal });
 
   // Keyboard shortcuts — full implementation in
   // editor/keyboard-shortcuts.js.
   wireKeyboardShortcuts({
+    signal,
     fillSelection: _doFillSelection,
     copyPixelsToClipboard: _copyPixelsToClipboard,
     toolbar, toolKeyMap: _toolKeyMap,
@@ -6568,6 +6593,7 @@ function _buildEditor(container) {
   // Paste + drag-and-drop image import — full implementation in
   // editor/clipboard-and-drop.js.
   wireClipboardAndDrop({
+    signal,
     container,
     saveState: _saveState,
     createLayer,
@@ -7310,6 +7336,16 @@ export function openEditor(imageUrl, imageId, presetSize, displayName, draftId) 
   state.draftName = displayName || (presetSize ? `New ${presetSize.w}×${presetSize.h}` : 'Untitled');
   state.editorSessionToken += 1;
   state.editorOpen = true;
+  const openSession = state.editorSessionToken;
+  // A load failure for this call must close the shell it mounted, but only
+  // while that shell is still the open one: by the time a slow fetch fails
+  // the user may have closed it and opened something else.
+  const isCurrentOpen = () => state.editorOpen && state.editorSessionToken === openSession;
+  state.documentRevision = 0;
+  state.persistingRevision = 0;
+  state.savedRevision = 0;
+  state.persistRetryCount = 0;
+  if (state.persistRetryTimer) { clearTimeout(state.persistRetryTimer); state.persistRetryTimer = null; }
   _writeActiveEditorSession();
   state.layers = [];
   state.selectedLayerIds = [];
@@ -7372,6 +7408,10 @@ export function openEditor(imageUrl, imageId, presetSize, displayName, draftId) 
   }
   state.container.style.display = 'flex';
 
+  // A reopen without a close in between must not stack a second set of
+  // global listeners on top of the first.
+  _editorSession?.abort();
+  _editorSession = new AbortController();
   try {
     _buildEditor(state.container);
   } catch (e) {
@@ -7403,9 +7443,10 @@ export function openEditor(imageUrl, imageId, presetSize, displayName, draftId) 
       .then(d => {
         if (!state.editorOpen) return;
         if (!d) {
+          if (!isCurrentOpen()) return;
           _unmountEditorLoading();
           if (uiModule) uiModule.showToast('Draft not found');
-          closeEditor();
+          _closeEditorAfterLoadFailure();
           return;
         }
         state.draftId = d.id;
@@ -7427,11 +7468,11 @@ export function openEditor(imageUrl, imageId, presetSize, displayName, draftId) 
         });
       })
       .catch(err => {
-        if (!state.editorOpen) return;
+        if (!isCurrentOpen()) return;
         _unmountEditorLoading();
         console.warn('[ge] draft load failed', err);
         if (uiModule) uiModule.showToast(`Failed to load draft: ${err?.message || 'invalid project data'}`, 7000);
-        closeEditor();
+        _closeEditorAfterLoadFailure();
       });
   }
 
@@ -7553,13 +7594,24 @@ export function openEditor(imageUrl, imageId, presetSize, displayName, draftId) 
     _schedulePersist();
   };
   img.onerror = (e) => {
+    if (!isCurrentOpen()) return;
     console.error('[_loadSourceImage] onerror — failed to load', imageUrl, e);
     _removeLoading();
     if (uiModule) uiModule.showToast('Failed to load image');
-    closeEditor();
+    _closeEditorAfterLoadFailure();
   };
   img.src = imageUrl;
   }
+}
+
+// openEditor() mounts the editor shell before it knows whether the draft or
+// image it was given can be loaded. When it cannot, the shell is ours to tear
+// down: the user-facing close guard would refuse (the editor counts as open)
+// and leave an empty editor behind. The setup-cancelled event puts the
+// Gallery's Edit tab landing back, as for a cancelled New canvas.
+function _closeEditorAfterLoadFailure() {
+  closeEditor({ force: true });
+  window.dispatchEvent(new CustomEvent('gallery-editor-setup-cancelled'));
 }
 
 // Update the gallery's Edit tab label to reflect what's currently open.
@@ -7580,13 +7632,15 @@ function _setEditTabLabel(name) {
 }
 
 export function closeEditor(options = {}) {
-  _penTool.cancel();
+  // Decide first: a refused close must leave the open editor untouched,
+  // including its pen path and every session-scoped listener.
   const force = options === true || options.force === true;
   const editorMounted = _galleryEditMounted();
   if ((state.editorOpen || editorMounted) && !force && !window.__galleryAllowCloseEditor) {
     try { uiModule.showToast('Close the edit tab first'); } catch {}
     return false;
   }
+  _penTool.cancel();
   _activeFilterPrompt?.cancel();
   if (_textEditor?.isOpen()) _textEditor.close(true);
   // Flush any pending debounced persist + fire one final save so closing
@@ -7599,10 +7653,19 @@ export function closeEditor(options = {}) {
   // Invalidate asynchronous encoding/network callbacks before tearing down
   // the document, so a late save cannot mutate the next editor session.
   state.editorSessionToken += 1;
-  _setEditTabLabel(null);
   _clearActiveEditorSession();
   _unmountEditorLoading();
   state.editorOpen = false;
+  // Reset the Edit tab only now: _setEditTabLabel() re-renders the document
+  // tabs, which would write "Edit: <name>" back while the editor still
+  // counted as open.
+  _setEditTabLabel(null);
+  // Tear down the gallery multi-document tab strip.
+  try {
+    const _extraTabs = document.getElementById('gallery-editor-tabs-extra');
+    if (_extraTabs) _extraTabs.innerHTML = '';
+    _openDocuments.length = 0;
+  } catch (_) {}
   _renderSavedSelectionsMenu = null;
   _stopSelectionAnimation();
   if (_selectionNudgeTimer) clearTimeout(_selectionNudgeTimer);
@@ -7616,6 +7679,9 @@ export function closeEditor(options = {}) {
     const h = state.editorDocClickHandlers.pop();
     try { document.removeEventListener('click', h); } catch {}
   }
+  // Drop every other window/document listener installed by this session.
+  try { _editorSession?.abort(); } catch {}
+  _editorSession = null;
   if (state.cursorEl) { state.cursorEl.remove(); state.cursorEl = null; }
   // Tear down all floating popups + the dock so closing the editor
   // doesn't leave stale chips/panels behind on top of the gallery.

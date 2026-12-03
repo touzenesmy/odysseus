@@ -1,3 +1,4 @@
+import { effectiveTemperature, temperatureHint } from './sessionTemperature.js';
 // static/js/chat.js
 
 /**
@@ -591,7 +592,13 @@ import { invalidateSettings } from './appConfig.js';
       input.addEventListener('change', () => _saveChatGenerationSettings({ [key]: key === 'max_tokens_override' && Number(input.value) > 8192 ? null : Number(input.value) }));
       row.appendChild(input); popup.appendChild(row);
     };
-    addGenerationSlider('Temperature', d.temperature_override ?? 1, 0, 2, 0.1, v => Number(v).toFixed(1), 'temperature_override');
+    addGenerationSlider('Temperature', effectiveTemperature(d), 0, 2, 0.1, v => Number(v).toFixed(1), 'temperature_override');
+    if (temperatureHint(d)) {
+      const hintEl = document.createElement('div');
+      hintEl.style.cssText = 'font-size:11px;opacity:0.65;margin-top:2px;';
+      hintEl.textContent = temperatureHint(d);
+      popup.appendChild(hintEl);
+    }
     addGenerationSlider('Max tokens', d.max_tokens_override ?? 8448, 256, 8448, 256, v => Number(v) > 8192 ? 'No limit' : Number(v).toLocaleString(), 'max_tokens_override');
 
 	    const threshold = _clampAutoCompactThreshold(d.auto_compact_threshold || 85);
@@ -2335,6 +2342,7 @@ import { invalidateSettings } from './appConfig.js';
     currentHolder = null;
     
     let abortCtrl = null;
+    let _isAgent = false;  // read by the catch block's timeout message
     let streamingTTS = false;
     try {
       // Re-enable auto-scroll when user sends a message
@@ -2771,7 +2779,7 @@ import { invalidateSettings } from './appConfig.js';
       currentAbort = abortCtrl;
 
 	      const _tState = Storage.loadToggleState();
-	      const _isAgent = (_tState.mode || 'chat') === 'agent' || !!_tState.plan_mode || workspaceAgentIntent;
+	      _isAgent = (_tState.mode || 'chat') === 'agent' || !!_tState.plan_mode || workspaceAgentIntent;
 
       // Timeout: 6 min for research and agent mode, 3 min otherwise
       const timeoutMs = el('research-toggle').checked || _isAgent ? RESEARCH_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
@@ -6240,7 +6248,21 @@ import { invalidateSettings } from './appConfig.js';
         cache: 'no-store',
       });
       if (!_getForegroundStreamState() || _backgroundStreams.has(sid)) return;
-      if (res.status !== 404) {
+      // Ported from upstream 76ab7241/871c0c06: the server may report "no
+      // active stream" as 200 {status:"idle"} (upstream contract) or 404
+      // (ours); a body with status "streaming" means the run is NOT stale.
+      // A non-404 error response is not proof of idleness, so ignore it; an
+      // ok-but-unparseable body is treated as still streaming (conservative).
+      if (res.status !== 404 && !res.ok) return;
+      let _probe = null;
+      try { _probe = await res.json(); } catch (_) { _probe = null; }
+      if (res.status !== 404 && _probe === null) {
+        // A malformed 200 body is not proof of idleness: keep local state.
+        return;
+      }
+      const _probeStreaming = !!_probe &&
+        typeof _probe.status === 'string' && _probe.status === 'streaming';
+      if (res.status !== 404 && _probeStreaming) {
         // Server run still active: the local reader froze (e.g. the phone
         // locked mid-generation) but the run is still generating DETACHED
         // server-side. Aborting here rendered "[Cancelled by user]" on turns

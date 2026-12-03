@@ -7,7 +7,7 @@
 //   - Other static assets (images/fonts/libs): cache-first with bg refresh.
 //   - API / non-GET: never cached.
 // Bump CACHE_NAME whenever the precache list or SW logic changes.
-const CACHE_NAME = 'odysseus-v659-notes-reference';
+const CACHE_NAME = 'odysseus-v661-auth-status';
 
 // KaTeX resolves these from its own stylesheet, so caching the CSS without them
 // gives offline math fallback glyphs instead of proper typesetting.
@@ -63,6 +63,7 @@ const PRECACHE = [
   '/static/app.js?v=20261023parity1',
   '/static/js/storage.js',
   '/static/js/appConfig.js',
+  '/static/js/authStatus.js',
   '/static/js/ui.js?v=20260916largetoolscroll1',
   '/static/js/markdown.js',
   '/static/js/dragSort.js',
@@ -95,6 +96,7 @@ const PRECACHE = [
   '/static/js/theme.js?v=20260911organsrain1',
   '/static/js/censor.js',
   '/static/js/settings.js?v=20260912writingstyle3',
+  '/static/js/foregroundFallbackSettings.js',
   '/static/js/admin.js?v=20260929csssplit',
   '/static/js/chatgptSubscriptionUsage.js',
   '/static/js/init.js?v=20260829chatstyle12',

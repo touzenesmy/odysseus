@@ -15,7 +15,7 @@
  */
 import { TOOL_SHORTCUTS } from '../tool-shortcuts.js';
 
-export function buildToolbar({ currentTool, onSelectTool, onClearSelection }) {
+export function buildToolbar({ currentTool, onSelectTool, onClearSelection, signal }) {
   const toolbar = document.createElement('div');
   toolbar.className = 'ge-toolbar';
   const tools = [

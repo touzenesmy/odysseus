@@ -70,7 +70,7 @@ export function modelCaps(modelId, endpointName, endpointType) {
   return { gen: false, inpaint: false };
 }
 
-export function wireAIModelSelectors({ container, apiBase, openCookbookForImg2img }) {
+export function wireAIModelSelectors({ container, apiBase, openCookbookForImg2img, signal }) {
   // Delegated handler for the "+ Serve a model in Cookbook…" sentinel
   // option — catches clicks regardless of whether loadAIModels has
   // rewired the individual select yet and survives any innerHTML
@@ -256,7 +256,7 @@ export function wireAIModelSelectors({ container, apiBase, openCookbookForImg2im
     }
     loadAIModels({ selectBaseUrl: e.detail?.baseUrl || '' });
   };
-  window.addEventListener('ge:model-endpoints-updated', onModelEndpointsUpdated);
+  window.addEventListener('ge:model-endpoints-updated', onModelEndpointsUpdated, { signal });
   // Re-fetch the model list when the user opens the inpaint dropdown,
   // so a model served via Cookbook mid-edit shows up without having to
   // close and reopen the editor. Debounced to one refresh per 3s so

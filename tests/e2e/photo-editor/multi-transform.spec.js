@@ -14,7 +14,7 @@ test('shared transform preserves relative layout, masks, retained text, undo, ca
   await openBlankEditor(page, { width: 400, height: 300 }, 'Multi-transform E2E');
   const editRow = page.locator('.ge-layer-item[data-layer-id]').filter({ hasText: 'Edit' }).first();
   await editRow.click();
-  await page.locator('#ge-layer-tools .ge-true-mask-btn').click();
+  await editRow.locator('.ge-true-mask-btn').click();
 
   await page.locator('.ge-tool-btn[data-tool="text"]').click();
   const canvasBox = await page.locator('.ge-main-canvas').boundingBox();
@@ -25,7 +25,7 @@ test('shared transform preserves relative layout, masks, retained text, undo, ca
 
   const backgroundRow = page.locator('.ge-layer-item[data-layer-id]').filter({ hasText: 'Background' }).first();
   await editRow.click();
-  await page.locator('#ge-layer-tools .ge-layer-clip-btn').click();
+  await editRow.locator('.ge-layer-clip-btn').click();
   await editRow.click();
   await backgroundRow.click({ modifiers: ['Control'] });
   await page.locator('#ge-group-selected').click();
@@ -34,6 +34,7 @@ test('shared transform preserves relative layout, masks, retained text, undo, ca
   await page.locator('#ge-select-all-layers').click();
   const initial = await editorState(page);
   expect(initial.selectedLayerIds).toHaveLength(3);
+  expect(initial.layers.find(layer => layer.kind === 'text')?.text?.content).toBe('Transform together');
   const bounds = selectionBounds(initial.layers);
 
   await page.locator('.ge-tool-btn[data-tool="transform"]').click();

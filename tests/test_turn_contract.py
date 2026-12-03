@@ -119,6 +119,37 @@ def test_latest_topic_info_and_common_news_typo_route_to_web_search():
         assert requested_capabilities(prompt) == frozenset({"search_browser"})
 
 
+def test_multiline_coding_brief_does_not_mix_unrelated_web_and_email_intent():
+    prompt = (
+        "Read this entire brief before running commands.\n"
+        "Fork: github.com/leliuga/odysseus.\n"
+        "Remotes: upstream = read-only upstream repository.\n"
+        "CURRENT RESPONSE CONTRACT\n"
+        "In routes/auth_routes.py, find setup_auth_routes().\n"
+        "Read only the targeted references.\n"
+        "Commit message:\n"
+        "fix(settings): report manage capability and gate admin data\n"
+        "Update the focused tests.\n"
+    )
+
+    selected = selected_tools_for_request(prompt)
+    capabilities = requested_capabilities(prompt)
+    assert not (selected or frozenset()) & {"search_emails", "read_email"}
+    assert capabilities.isdisjoint({"search_browser", "email"})
+    contract = resolve(
+        capabilities,
+        selected_tools=selected,
+        required_tools=selected or (),
+    )
+    assert not contract.unavailable
+
+
+def test_explicit_email_find_and_read_in_one_clause_stays_selected():
+    assert selected_tools_for_request(
+        "Find and read the latest message from Casey"
+    ) == {"search_emails", "read_email"}
+
+
 @pytest.mark.parametrize('prompt', [
     'Look up the current stock market and summarize the major US indexes.',
     'Find the latest Nvidia driver for Linux.',

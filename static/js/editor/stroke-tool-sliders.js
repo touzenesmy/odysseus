@@ -63,7 +63,7 @@ function wireToolSliders(prefix, fields) {
   });
 }
 
-export function wireStrokeToolSliders({ onPresetApplied } = {}) {
+export function wireStrokeToolSliders({ onPresetApplied, signal } = {}) {
   wireToolSliders('eraser', { opacity: 'eraserOpacity', flow: 'eraserFlow', softness: 'eraserSoftness' });
   wireToolSliders('brush',  { opacity: 'brushOpacity',  flow: 'brushFlow',  softness: 'brushSoftness'  });
   wireToolSliders('clone',  { opacity: 'cloneOpacity',  flow: 'cloneFlow',  softness: 'cloneSoftness'  });
