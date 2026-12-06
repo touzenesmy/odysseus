@@ -46,7 +46,7 @@ def test_narrow_topbar_scrolls_essential_actions_and_hides_ai_group_first():
 
 def test_desktop_tool_rail_keeps_long_tool_names_readable():
     toolbar_start = STYLE.index(".ge-toolbar {")
-    toolbar_end = STYLE.index(".ge-toolbar::-webkit-scrollbar", toolbar_start)
+    toolbar_end = STYLE.index(".ge-toolbar-scroll::-webkit-scrollbar", toolbar_start)
     toolbar = STYLE[toolbar_start:toolbar_end]
     assert "width: 64px;" in toolbar
     label_rule = re.search(r"(?m)^\.ge-tool-label\s*\{([^}]*)\}", STYLE[toolbar_end:])

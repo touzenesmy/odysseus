@@ -1,11 +1,20 @@
 const { expect } = require('@playwright/test');
 
 async function openBlankEditor(page, size = { width: 640, height: 480 }, name = 'Photo editor E2E') {
+  // Fork hardening: flaky module-graph loads (stale SW cache during editor
+  // tree evolution) fail the first import; retry the page load up to 3x and
+  // each module import up to 4x with a cache-busting query.
   let lastError = null;
   for (let pageAttempt = 0; pageAttempt < 3; pageAttempt += 1) {
     try {
       await page.goto('/', { waitUntil: 'domcontentloaded' });
+      // Workflow tests exercise the canvas, not the optional setup overlay.
+      await page.evaluate(() => localStorage.setItem('ge-preflight-dismissed', '1'));
       await page.locator('#tool-gallery-btn').waitFor({ state: 'attached', timeout: 20_000 });
+      // Import in one evaluate, call in a second, synchronous one. Opening the
+      // editor or gallery queues heavy microtasks. After an async evaluate
+      // settles, a GC two microtasks later, before the browser has reported
+      // the result, fails it with "Resulting promise was garbage collected".
       await page.evaluate(async () => {
         window.__photoEditorImport = async path => {
           let lastImportError = null;
@@ -16,14 +25,16 @@ async function openBlankEditor(page, size = { width: 640, height: 480 }, name = 
           }
           throw lastImportError;
         };
-        const gallery = await window.__photoEditorImport('/static/js/gallery.js?v=20260830editor4');
-        gallery.openGallery();
+        window.__photoEditorGallery = await window.__photoEditorImport('/static/js/gallery.js?v=20260830editor4');
       });
+      await page.evaluate(() => { window.__photoEditorGallery.openGallery(); });
       await page.locator('#gallery-editor-tab').waitFor({ state: 'visible', timeout: 20_000 });
       await page.locator('#gallery-editor-tab').click();
-      await page.evaluate(async ({ size: nextSize, name: nextName }) => {
-        const editor = await window.__photoEditorImport('/static/js/galleryEditor.js');
-        editor.openEditor(null, null, { w: nextSize.width, h: nextSize.height }, nextName);
+      await page.evaluate(async () => {
+        window.__photoEditorModule = await window.__photoEditorImport('/static/js/galleryEditor.js');
+      });
+      await page.evaluate(({ size: nextSize, name: nextName }) => {
+        window.__photoEditorModule.openEditor(null, null, { w: nextSize.width, h: nextSize.height }, nextName);
       }, { size, name });
       await page.locator('.ge-main-canvas').waitFor({ state: 'visible', timeout: 20_000 });
       lastError = null;
@@ -362,7 +373,57 @@ async function compareExportPixels(page, bytes, size) {
   }, { base64: bytes.toString('base64'), targetSize: size });
 }
 
+async function selectTool(page, toolId) {
+  const face = page.locator(`.ge-tool-slot-face[data-tool="${toolId}"]`);
+  if (await face.count() > 0) {
+    await face.first().click();
+    return;
+  }
+  // Open the flyout via its corner triangle, wait for item visibility, and click realistically
+  const slot = page.locator('.ge-tool-slot', { has: page.locator(`[data-tool-option="${toolId}"]`) }).first();
+  const tri = slot.locator('.ge-tool-flyout-tri');
+  if (await tri.count() > 0) {
+    await tri.click();
+  }
+  const item = slot.locator(`.ge-tool-flyout-item[data-tool-option="${toolId}"]`);
+  await expect(item).toBeVisible({ timeout: 3000 });
+  await item.click();
+}
+
+// On phones, picking a tool minimizes the Layers sheet and refits the canvas.
+// Wait for the canvas to stop moving before aiming at it.
+async function settledCanvasBox(page) {
+  let box = null;
+  await expect.poll(async () => {
+    const previous = box;
+    box = await page.locator('.ge-main-canvas').boundingBox();
+    return JSON.stringify(previous) === JSON.stringify(box);
+  }).toBe(true);
+  return box;
+}
+
+// Rare text/shape options live in the options strip's "More" popover, which
+// closes on any outside press. Open it (idempotently) before using them.
+async function openOptionsMore(page, kind) {
+  const menu = page.locator(`#ge-${kind}-more`);
+  if (await menu.isHidden()) await page.locator(`#ge-${kind}-more-toggle`).click();
+  await expect(menu).toBeVisible();
+}
+
+// Filter actions live in Photoshop-style flyouts (Blur, Retained effects, ...).
+// Open the menu, then the item's parent row, as a user would.
+async function chooseFilterAction(page, action, opener = '#ge-filter-menu-btn') {
+  await page.locator(opener).click();
+  const menu = page.locator('#ge-filter-menu');
+  await expect(menu).toBeVisible();
+  const item = menu.locator(`[data-filter-action="${action}"]`);
+  const panel = await item.evaluate(node => node.closest('.ge-submenu')?.dataset.submenuPanel || null);
+  if (panel) await menu.locator(`.ge-menu-parent[data-submenu="${panel}"]`).click();
+  await item.click();
+}
+
 module.exports = {
+  chooseFilterAction,
   compareExportPixels,
   dragOnCanvas,
   encodedImagePixelDigest,
@@ -370,6 +431,9 @@ module.exports = {
   flattenedPixelDigest,
   openBlankEditor,
   openExportDialog,
+  openOptionsMore,
   reopenDraft,
+  selectTool,
+  settledCanvasBox,
   waitForDraft,
 };

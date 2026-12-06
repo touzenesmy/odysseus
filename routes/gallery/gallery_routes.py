@@ -1886,6 +1886,79 @@ def setup_gallery_routes() -> APIRouter:
         except Exception:
             logger.warning("AI upscale failed", exc_info=True)
             return {"error": "AI upscale failed"}
+    # ---- POST /api/image/generate ----
+    @router.post("/api/image/generate")
+    async def generate_image(request: Request):
+        """Text-to-image generation for the editor's Quick Edit 'Image' mode.
+
+        Generates a brand-new image from a prompt using the admin-configured
+        image model, returned as base64 so the client can drop it in as a layer.
+        """
+        import json as _json
+        user = require_privilege(request, "can_generate_images")
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        prompt = str((body or {}).get("prompt") or "").strip()
+        if not prompt:
+            raise HTTPException(400, "A prompt is required")
+        try:
+            width = int((body or {}).get("width") or 0)
+            height = int((body or {}).get("height") or 0)
+        except (TypeError, ValueError):
+            width = height = 0
+        if width > 0 and height > 0:
+            size = f"{width}x{height}"
+        elif height > width:
+            size = "1024x1536"
+        elif width > height:
+            size = "1536x1024"
+        else:
+            size = "1024x1024"
+        try:
+            from src.ai_interaction import do_generate_image
+        except Exception:
+            raise HTTPException(502, "Image generation is unavailable")
+        # The editor's model picker may choose a specific (cloud) image model;
+        # forward it so settings defaults only apply when none is selected.
+        model_choice = str((body or {}).get("model") or "").strip()
+        if body.get("_use_image_settings") is True:
+            from src.editor_image_settings import editor_image_models
+            model_choice = editor_image_models(owner=user)["generation"]
+        payload = {"prompt": prompt, "size": size}
+        if model_choice:
+            payload["model"] = model_choice
+        content = _json.dumps(payload)
+        result = await do_generate_image(content, owner=user, incognito=True)
+        if not isinstance(result, dict) or result.get("error"):
+            msg = (result.get("error") if isinstance(result, dict) else None) or "Image generation failed"
+            low = str(msg).lower()
+            # Plain-language status codes the editor maps to fixed messages:
+            #   503 -> generation is switched off on the server
+            #   502 -> the image server could not be reached (or failed)
+            if "disabled" in low or "switched off" in low or "not enabled" in low:
+                raise HTTPException(503, "Image generation is switched off on the server at the moment.")
+            if "timed out" in low or "timeout" in low:
+                raise HTTPException(504, f"Image server timed out: {msg}")
+            if "connection" in low or "connect" in low or "unreachable" in low:
+                raise HTTPException(502, f"Image server unreachable: {msg}")
+            # A configured image model that cannot be resolved means its endpoint
+            # did not answer, i.e. the image server is down, not a bad prompt.
+            if "no endpoint found with image model" in low:
+                raise HTTPException(502, f"Image server unreachable: {msg}")
+            raise HTTPException(502, msg)
+        image_url = result.get("image_url") or ""
+        b64 = image_url.split(",", 1)[1] if image_url.startswith("data:") else image_url
+        if not b64:
+            raise HTTPException(502, "Image generation returned no image")
+        return {
+            "image": b64,
+            "prompt": prompt,
+            "model": result.get("image_model"),
+            "size": result.get("image_size") or size,
+        }
+
 
     # ---- POST /api/image/remove-bg ----
     @router.post("/api/image/mask")
