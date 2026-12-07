@@ -276,6 +276,23 @@ import { invalidateSettings } from './appConfig.js';
     );
   });
 
+  // A context card's x (features/notes/ui/contextStrip.js) takes that note
+  // out of this chat's selection.
+  window.addEventListener('odysseus:notes-context-remove', (event) => {
+    const noteId = event.detail?.noteId;
+    if (!noteId) return;
+    const sessionId = sessionModule.getCurrentSessionId?.();
+    const current = sessionId ? (_selectedNoteIdsBySession.get(sessionId) || []) : _pendingSelectedNoteIds;
+    const next = current.filter(id => id !== noteId);
+    if (sessionId) {
+      if (next.length) _selectedNoteIdsBySession.set(sessionId, next);
+      else _selectedNoteIdsBySession.delete(sessionId);
+    } else {
+      _pendingSelectedNoteIds = next;
+    }
+    _renderSelectedNotesIndicator(next);
+  });
+
   document.getElementById('selected-notes-context-btn')?.addEventListener('click', () => {
     const sessionId = sessionModule.getCurrentSessionId?.();
     if (sessionId) {

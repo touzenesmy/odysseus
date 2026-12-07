@@ -12,7 +12,7 @@ from datetime import datetime
 from typing import Dict, Any, AsyncGenerator, List, Optional
 
 from fastapi import APIRouter, Request, HTTPException, Form, Query, Depends
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import ValidationError
 
 from core.models import ChatMessage
@@ -27,12 +27,14 @@ from src.llm_core import (
 from src.agent_loop import (
     stream_agent_loop,
     _configured_model_tool_surface,
+    _configured_model_tool_surface_raw,
     _local_media_needs_browser_render,
     _looks_like_workspace_coding_request,
 )
 from src.agent_loop import _normalize_ody_qwen_text_artifacts
 from src import agent_runs
 from src.model_customization import resolve_temperature
+from src import shutdown as _shutdown
 from src.model_context import estimate_tokens
 from src.context_compactor import (
     apply_compaction_state,
@@ -61,6 +63,7 @@ from routes.document_helpers import _owner_session_filter
 from core.database import SessionLocal, get_session_mode, set_session_mode
 from core.database import Session as DBSession, ChatMessage as DBChatMessage, Note
 from core.database import Document as DBDocument, ModelEndpoint
+from core.note_agent_scope import bind_note_edit_scope, load_note_edit_scope, shared_note_ids, unbind_note_edit_scope
 from core.log_safety import redact_url
 from routes.research_routes import _resolve_research_endpoint
 from routes.model_routes import _visible_models
@@ -344,6 +347,7 @@ def _is_external_discovery_request(text: str) -> bool:
 
 _URL_SCHEME_RE = re.compile(r"https?://", re.I)
 _PDF_URL_TAIL_RE = re.compile(r"\.pdf\b|/pdf/", re.I)
+_EDITOR_SESSION_RE = re.compile(r"[A-Za-z0-9@._:-]{1,128}")
 
 
 def _mentions_pdf_url(value: str) -> bool:
@@ -926,6 +930,27 @@ def _post_response_extraction_allowed(
         and not tool_approval_continuation
         and context.get("unattended_mode") is not True
     )
+
+
+_REQUESTED_DISABLED_TOOLS_MAX = 64
+
+
+def _requested_disabled_tools(raw: Any) -> set[str]:
+    """Tool names a chat_stream caller withholds for this turn.
+
+    A JSON array in the form field, or a list in a JSON body. It can only
+    narrow the turn's tools: the names join the disabled set, nothing is
+    re-enabled. Anything malformed is ignored.
+    """
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return set()
+    if not isinstance(raw, (list, tuple)):
+        return set()
+    names = [str(item).strip()[:128] for item in raw if isinstance(item, str) and item.strip()]
+    return set(names[:_REQUESTED_DISABLED_TOOLS_MAX])
 
 
 def _client_runtime_context_system_message(
@@ -2290,13 +2315,22 @@ def _parse_selected_note_ids(raw) -> list[str]:
     return list(dict.fromkeys(parsed))
 
 
-def _format_selected_notes_context(notes) -> str:
-    """Format selected Notes/Todos as reference context for the model."""
+def _format_selected_notes_context(notes, focus_task: str = "") -> str:
+    """Format selected Notes/Todos as reference context for the model.
+
+    `focus_task` is the checklist item a chat started from one note is about
+    (`sessions.note_focus_task`); it is listed with the first note, which is
+    that chat's note.
+    """
     sections = []
 
     for index, note in enumerate(notes, start=1):
-        lines = [
-            f"--- Selected Note {index} ---",
+        lines = [f"--- Selected Note {index} ---"]
+        note_id = getattr(note, "id", None)
+        if note_id:
+            # A run started from this note updates it by id.
+            lines.append(f"Id: {note_id}")
+        lines += [
             f"Title: {note.title or '(untitled)'}",
             f"Type: {note.note_type or 'note'}",
         ]
@@ -2324,6 +2358,9 @@ def _format_selected_notes_context(notes) -> str:
 
                     if text:
                         lines.append(f"- [{status}] {text}")
+
+        if focus_task and index == 1:
+            lines.append(f"Focus todo: {focus_task}")
 
         sections.append("\n".join(lines))
 
@@ -2603,6 +2640,11 @@ def setup_chat_routes(
         message = form_data.get("message")
         session = form_data.get("session")
         selected_note_ids = _parse_selected_note_ids(form_data.get("selected_note_ids"))
+        # A chat started from a note: its note, and the todo a per-item run
+        # is about, come from the session row below. A request's own
+        # `note_focus_task` is never read.
+        note_edit_scope = None
+        selected_notes_untrusted = False
 
         attachments = form_data.get("attachments")
         use_web = form_data.get("use_web")
@@ -2637,6 +2679,10 @@ def setup_chat_routes(
         incognito = str(form_data.get("incognito", "")).lower() == "true"
         plan_mode = str(form_data.get("plan_mode") or (body or {}).get("plan_mode") or "").lower() == "true"
         chat_mode = str(form_data.get("mode", "")).lower()  # 'chat' or 'agent'
+        # Notes' agent runs send ["manage_notes"]: the run must not edit notes.
+        requested_disabled_tools = _requested_disabled_tools(
+            form_data.get("disabled_tools") or (body or {}).get("disabled_tools")
+        )
         client_runtime_context = None
         raw_client_runtime_context = (
             form_data.get("client_runtime_context")
@@ -2825,6 +2871,23 @@ def setup_chat_routes(
             logger.info("chat→agent auto-escalation: explicit private browser workflow")
         active_doc_id = form_data.get("active_doc_id", "").strip()
         active_doc_state = form_data.get("active_doc_state", "").strip().casefold()
+        # Scoped photo_editor agent context: the Quick Edit popup (and any
+        # image-edit chat turn) may carry the open image-editor session id and a
+        # canvas snapshot so the editor tool family can drive it in-process.
+        # The id is quoted into a system message, so accept only an
+        # identifier; any other value is treated as no open editor.
+        editor_session = str(
+            form_data.get("editor_session")
+            or form_data.get("editor_session_id")
+            or ""
+        ).strip()
+        if not _EDITOR_SESSION_RE.fullmatch(editor_session):
+            editor_session = ""
+        photo_editor_requested = (
+            str(form_data.get("photo_editor") or "").strip().lower()
+            in {"1", "true", "yes", "on"}
+            or bool(editor_session)
+        )
         logger.info(
             "[doc-inject] chat_mode=%s, active_doc_id=%r, active_doc_state=%r",
             chat_mode, active_doc_id, active_doc_state,
@@ -2932,20 +2995,55 @@ def setup_chat_routes(
             )
             owner = effective_user(request)
             selected_notes = []
-            if selected_note_ids:
-                notes_db = SessionLocal()
-                try:
-                    selected_notes = (
-                        notes_db.query(Note)
-                        .filter(
-                            Note.id.in_(selected_note_ids),
-                            Note.owner == owner,
-                        )
+            notes_db = SessionLocal()
+            try:
+                # A chat started from a note may change that note only; the
+                # scope is on the session row, never taken from this request.
+                note_edit_scope = load_note_edit_scope(notes_db, session, owner)
+                # The note a chat was started from is in context on every
+                # turn of that chat, not only the first, and it comes first.
+                context_note_ids = list(selected_note_ids)
+                if note_edit_scope is not None:
+                    context_note_ids = [note_edit_scope.note_id] + [i for i in context_note_ids if i != note_edit_scope.note_id]
+                if context_note_ids:
+                    # Single-user mode has no username: its notes carry no owner.
+                    owned = (Note.owner == owner) if owner else (Note.owner.is_(None) | (Note.owner == ""))
+                    by_id = {
+                        n.id: n for n in notes_db.query(Note)
+                        .filter(Note.id.in_(context_note_ids), owned)
                         .all()
+                    }
+                    selected_notes = [by_id[i] for i in context_note_ids if i in by_id]
+                    # Only the caller's own notes are loaded. One that nobody
+                    # else can open holds the owner's own text, so it does
+                    # not arm the tool gate; a note with a collaborator does,
+                    # since they may have written it.
+                    selected_notes_untrusted = bool(
+                        shared_note_ids(notes_db, [n.id for n in selected_notes])
                     )
-                finally:
-                    notes_db.close()
-            selected_notes_context = _format_selected_notes_context(selected_notes)
+            finally:
+                notes_db.close()
+            note_focus_task = ""
+            if note_edit_scope is not None:
+                # The run is shown its note below: that is the version it has read.
+                for _note in selected_notes:
+                    note_edit_scope.saw(_note)
+                if selected_notes and selected_notes[0].id == note_edit_scope.note_id:
+                    note_focus_task = note_edit_scope.focus_task
+                # Every turn of a chat started from a note is an agent turn,
+                # whatever the composer's toggle says: a follow-up (or a typed
+                # answer to an approval card) keeps the note's tools and scope.
+                if chat_mode != "agent":
+                    chat_mode = "agent"
+                    user_requested_agent = True
+            selected_notes_context = _format_selected_notes_context(selected_notes, note_focus_task)
+            # Which notes this turn carried, stored on its user message so
+            # the chat can show them later. The title is as it was sent. The
+            # todo a run is about goes with its note: the prompt does not name
+            # it, so this is the only place the chat can show it.
+            context_notes_meta = [{"id": n.id, "title": n.title or ""} for n in selected_notes]
+            if note_focus_task and context_notes_meta:
+                context_notes_meta[0]["focus_task"] = note_focus_task
 
             if tool_approval_id:
                 _reject_delegated_tool_approval(request)
@@ -3221,6 +3319,8 @@ def setup_chat_routes(
             message=message,
             session_id=session,
             selected_notes_context=selected_notes_context,
+            selected_notes_untrusted=selected_notes_untrusted,
+            context_notes=context_notes_meta,
             preset_id=preset_id,
             att_ids=att_ids,
             use_web=use_web,
@@ -3410,7 +3510,34 @@ def setup_chat_routes(
             active_document=bool(active_doc), workspace=bool(workspace),
             image_attachment=any(str(a.get('mime') or '').startswith('image/') for a in (ctx.preprocessed.attachment_meta or [])),
         ) if _use_turn_contract else frozenset()
-        if 'image_editing' in _turn_capabilities and ctx.preprocessed.attachment_meta:
+        # Scoped photo_editor family: offered ONLY for an explicit editor
+        # request (Quick Edit popup / editor session) or an image-edit chat
+        # turn carrying an image. When active the turn offers just the editor
+        # tools plus ask_user, never the general tool list.
+        _photo_editor_active = bool(_use_turn_contract) and (
+            photo_editor_requested
+            or (
+                "image_editing" in _turn_capabilities
+                and bool(ctx.preprocessed.attachment_meta)
+            )
+        )
+        if _photo_editor_active:
+            if editor_session:
+                editor_context = {'role': 'system', 'content':
+                    'The image editor is open (session ' + editor_session + '). Use run_editor_command, '
+                    'plan_edit and get_editor_screenshot to inspect and change the current canvas, and '
+                    'ai_edit_image for model-based edits. Apply the user\'s requested edit to the open '
+                    'editor and confirm the result with a screenshot.'}
+            else:
+                editor_context = {'role': 'system', 'content':
+                    'The user attached an image but no image editor is open, so the editor tools cannot '
+                    'reach the canvas. Do not call editor tools. Reply briefly telling the user to open '
+                    'the attached image in the editor (Quick Edit) and repeat the request; the editor '
+                    'tools will then apply it.'}
+            ctx.messages.insert(0, editor_context)
+            if foreground_policy.enabled:
+                getattr(ctx, 'route_messages', ctx.messages).insert(0, dict(editor_context))
+        elif 'image_editing' in _turn_capabilities and ctx.preprocessed.attachment_meta:
             image_refs = ['odysseus://attachment/' + str(a['id']) for a in ctx.preprocessed.attachment_meta
                           if a.get('id') and str(a.get('mime') or '').startswith('image/')]
             if image_refs:
@@ -3440,6 +3567,14 @@ def setup_chat_routes(
             # explicit notes/calendar/email requests merely because a browser
             # happened to run earlier in the session.
             _turn_capabilities = frozenset({'search_browser'})
+        if requested_disabled_tools:
+            # A family whose every tool the caller withheld is not something
+            # this turn can be required to do: a Notes run without
+            # manage_notes that mentions a "todo" is answered, not refused.
+            _turn_capabilities = frozenset(
+                family for family in _turn_capabilities
+                if not (FAMILY_TOOLS.get(family) and FAMILY_TOOLS[family] <= requested_disabled_tools)
+            )
         _active_turn_capabilities = _turn_capabilities
         if _use_turn_contract and active_doc:
             # A visible, owner-checked editor is a turn capability even when
@@ -3447,6 +3582,11 @@ def setup_chat_routes(
             # pasted revision request. This only offers permitted schemas;
             # it never requires or performs a document mutation.
             _turn_capabilities = _turn_capabilities | {"documents"}
+        # Scoped photo_editor family (see above): when active the turn offers
+        # just the editor tools plus ask_user, never the general tool list.
+        if _photo_editor_active:
+            _turn_capabilities = frozenset({"photo_editor"})
+            _active_turn_capabilities = _turn_capabilities
         # Same decision that prepared the turn; it only stamps the contract
         # inside the agent-contract branch below.
         _clean_v3_preview = _compact_preview_turn
@@ -3632,7 +3772,7 @@ def setup_chat_routes(
             if not _privs.get("can_use_documents", True):
                 disabled_tools.update({"manage_documents", "create_document", "edit_document", "update_document", "suggest_document"})
             if not _privs.get("can_generate_images", True):
-                disabled_tools.update({"generate_image", "edit_image"})
+                disabled_tools.update({"generate_image", "edit_image", "ai_edit_image"})
             if not _privs.get("can_manage_memory", True):
                 disabled_tools.update({"manage_memory", "manage_skills"})
             if not _privs.get("can_use_research", True):
@@ -3678,6 +3818,11 @@ def setup_chat_routes(
             # In chat mode compare, disable ALL agent tools (no bash, python, file ops)
             if chat_mode == 'chat':
                 disabled_tools.update({"bash", "python", "read_file", "write_file", "web_search", "web_fetch", "search_chats", "manage_tasks"})
+
+        # Tools the caller withheld for this turn. Added last, so no promotion
+        # above re-enables them; the turn contract and the agent loop both
+        # start from this set.
+        disabled_tools.update(requested_disabled_tools)
 
         # Plan mode: investigate read-only, propose a plan, don't mutate. Block
         # every tool not on the read-only allowlist. (stream_agent_loop enforces
@@ -3750,6 +3895,11 @@ def setup_chat_routes(
             "document_editor": not {
                 "manage_documents", "create_document", "edit_document", "update_document",
             }.issubset(disabled_tools),
+            # A photo-editing chat turn can only reach a canvas when the image
+            # editor is actually open. The compact runtime uses this to reply
+            # (open the image in the editor) instead of looping on editor tools
+            # that have no canvas to drive.
+            "photo_editor_open": bool(editor_session),
         }
         if os.environ.get("ODYSSEUS_TOOL_GROUPS", "").strip().lower() in {"1", "true", "yes"}:
             # Fork: per-group effective state for the authority grant.
@@ -3766,23 +3916,62 @@ def setup_chat_routes(
             })
         # Capture permission state before schema selection/reconciliation.
         # Only deterministic request intent supplies grants, never inventory.
-        _request_authority = request_authority_for_http(
-            request, message, owner=_user, session_id=session, workspace=workspace,
-            history=_turn_history, policy=tool_policy,
-            client_runtime_context=client_runtime_context,
-            active_document=bool(active_doc),
-            image_attachment=any(str(a.get('mime') or '').startswith('image/')
-                                 for a in (ctx.preprocessed.attachment_meta or [])),
-            capabilities=({'search_browser'} if (
-                _explicit_browser_intent or _external_discovery_intent
-            ) else ()),
-        )
-        if exact_tool_approval is not None:
-            from src.agent_runtime.authority import RequestAuthority
-            _request_authority = (
-                exact_tool_approval.pending.request_authority
-                or RequestAuthority.empty(owner=_user, session_id=session, workspace=workspace)
-            ).restrict(tool_policy)
+        # The strict router (spec) surface picks its tools in src/spec_router.py
+        # AFTER authority is built, so its admission is keyed off the surface.
+        try:
+            _spec_surface = _configured_model_tool_surface_raw(
+                getattr(sess, "endpoint_url", ""), getattr(sess, "model", ""), _user
+            ) == "spec"
+        except Exception:
+            _spec_surface = False
+        try:
+            _request_authority = request_authority_for_http(
+                request, message, owner=_user, session_id=session, workspace=workspace,
+                history=_turn_history, policy=tool_policy,
+                client_runtime_context=client_runtime_context,
+                active_document=bool(active_doc),
+                image_attachment=any(str(a.get('mime') or '').startswith('image/')
+                                     for a in (ctx.preprocessed.attachment_meta or [])),
+                capabilities=(({"photo_editor"} if _photo_editor_active else set()) | ({'search_browser'} if (
+                    _explicit_browser_intent or _external_discovery_intent
+                ) else set())),
+            )
+            if exact_tool_approval is not None:
+                from src.agent_runtime.authority import RequestAuthority
+                _request_authority = (
+                    exact_tool_approval.pending.request_authority
+                    or RequestAuthority.empty(owner=_user, session_id=session, workspace=workspace)
+                ).restrict(tool_policy)
+            elif note_edit_scope is not None:
+                # A chat started from a note may edit that note whatever the turn
+                # asks for; manage_notes itself keeps every write to that note
+                # (core.note_agent_scope). A grant never lifts a denial: policy
+                # and disabled tools are still checked before it.
+                from dataclasses import replace as _replace_authority
+                from src.agent_runtime.authority import OperationGrant
+                from src.agent_runtime.resources import seal_owned_scopes
+                _note_scopes = tuple(
+                    scope for scope in seal_owned_scopes(
+                        _request_authority.owner, _request_authority.session_id, ("manage_notes",),
+                    ) if scope not in _request_authority.owned_scopes
+                )
+                # The request may already grant manage_notes ("make a new note
+                # from this one"), possibly limited to some actions. An authority
+                # holds one grant per tool, so the note chat's grant replaces it.
+                _request_authority = _replace_authority(
+                    _request_authority,
+                    grants=tuple(g for g in _request_authority.grants if g.tool != "manage_notes")
+                    + (OperationGrant("manage_notes"),),
+                    owned_scopes=tuple(_request_authority.owned_scopes) + _note_scopes,
+                )
+        except ValueError:
+            # A malformed authority is a server bug, not the user's. Nothing
+            # has run yet: say so in the chat instead of a bare 500.
+            logger.exception("Could not build the request authority for session %s", session)
+            return JSONResponse(status_code=500, content={"error": {"message": (
+                "This message could not be started: the server could not set up its "
+                f"permissions (session {session}). Nothing was run. Details are in the server log."
+            )}})
         _turn_contract = None
         # Image models execute directly, not through the text-agent inventory.
         # Keep the permission policy above, but do not apply routing omissions
@@ -3830,6 +4019,8 @@ def setup_chat_routes(
                 # do not broaden the turn to web search/fetch merely because
                 # the wording no longer repeats the original URL.
                 _selected_tools = frozenset({"private_browser"})
+            if _selected_tools is not None and requested_disabled_tools:
+                _selected_tools = frozenset(set(_selected_tools) - requested_disabled_tools) or None
             _required_tools = set(_selected_tools or ())
             _selected_tools = preserve_bound_editor_selected_tools(
                 message,
@@ -3909,7 +4100,13 @@ def setup_chat_routes(
                 policy=_contract_policy, required_tools=_required_tools,
                 required_capabilities=_active_turn_capabilities,
                 selected_tools=_selected_tools,
-                always_available_tools=(FAMILY_TOOLS["documents"] if active_doc else ()),
+                always_available_tools=(
+                    (FAMILY_TOOLS["documents"] if active_doc else frozenset())
+                    # A chat started from a note may always edit that note,
+                    # whatever else the request is about (the tool itself
+                    # keeps it to that note; core.note_agent_scope).
+                    | ({"manage_notes"} if note_edit_scope is not None else frozenset())
+                ),
                 warm_tools=_warm_tools,
                 message=message, history=getattr(sess, "history", []) or [],
             )
@@ -3965,7 +4162,9 @@ def setup_chat_routes(
                     # personal manager; core shell/Web tools are not task
                     # fallbacks. Other turns retain warm and workspace tools.
                     extra_tools=(
-                        frozenset()
+                        frozenset({"ask_user"})
+                        if _active_turn_capabilities == frozenset({"photo_editor"})
+                        else frozenset()
                         if _exact_selected_native_chain or _active_turn_capabilities == frozenset({"tasks"}) or (
                             _active_turn_capabilities in (
                                 frozenset({"transcription"}), frozenset({"ocr"}),
@@ -4188,7 +4387,7 @@ def setup_chat_routes(
                     _heartbeat_counter = 0
                     _last_progress = {}
                     _sent_avg = False
-                    while True:
+                    while not _shutdown.is_shutting_down():
                         status = research_handler.get_status(session)
                         if not status or status["status"] != "running":
                             break
@@ -4707,10 +4906,11 @@ def setup_chat_routes(
                                     ),
                                     "",
                                 )
+                                _visible_full_response = _visible_response_text_for_save(full_response)
                                 _response_to_save = (
-                                    _final_round_text
-                                    if _metrics_to_save.get("tool_events") and _final_round_text
-                                    else _visible_response_text_for_save(full_response)
+                                    _visible_full_response
+                                    or _final_round_text
+                                    or "Done."
                                 )
                                 if thinking_response.strip() and not _metrics_to_save.get("thinking"):
                                     _metrics_to_save["thinking"] = thinking_response.strip()
@@ -4774,6 +4974,8 @@ def setup_chat_routes(
                 _agent_round_endpoint_ids = {1: _agent_actual_endpoint_id}
                 _agent_round_endpoint_labels = {1: _agent_actual_endpoint_label}
                 _terminal_saved = False
+                _pending_failure = False
+                _pending_failure_status = None
                 try:
                     from src.settings import get_setting
                     from src.agent_tools import MAX_AGENT_ROUNDS as _DEFAULT_ROUNDS
@@ -5176,6 +5378,17 @@ def setup_chat_routes(
                                     yield f'data: {json.dumps(_metrics_event)}\n\n'
                             except json.JSONDecodeError:
                                 yield chunk
+                        elif chunk.startswith("event: error"):
+                            # In a chat started from a note nobody may be
+                            # watching the stream, so the turn must say why
+                            # it stopped when reopened. The loop may still
+                            # send its recovered answer or agent_terminal
+                            # after the error; the save waits for the end of
+                            # the stream so that answer is the one kept.
+                            if note_edit_scope is not None and not _pending_failure:
+                                _pending_failure = True
+                                _pending_failure_status = _stream_failure_status(chunk)
+                            yield chunk
                         elif chunk.startswith("event: "):
                             yield chunk
                         elif chunk == "data: [DONE]\n\n":
@@ -5223,6 +5436,51 @@ def setup_chat_routes(
                                 )
                             _stream_set(session, status="done")
                             yield chunk
+                    if _pending_failure and not _terminal_saved:
+                        # A failed turn of a chat started from a note: keep
+                        # what the loop answered (text before the error, or
+                        # the answer it recovered after it) and why it
+                        # stopped. Not post-processed, not completed.
+                        failure_status = _pending_failure_status
+                        failure_message = (
+                            f"Model request failed (HTTP {failure_status})"
+                            if failure_status is not None
+                            else "Model request failed"
+                        )
+                        failure_note = f"[Agent stopped: {failure_message}]"
+                        terminal_content = full_response.strip()
+                        terminal_content = (
+                            f"{terminal_content}\n\n{failure_note}"
+                            if terminal_content
+                            else failure_note
+                        )
+                        terminal_metadata = _render_state.metadata({
+                            **(last_metrics or {}),
+                            "failed": True,
+                            "failure": {
+                                "status": failure_status,
+                                "message": failure_message,
+                            },
+                            "model": _actual_model or _answered_by or _requested_model,
+                            "requested_model": _requested_model,
+                            "endpoint_id": _agent_actual_endpoint_id,
+                            "endpoint_label": _agent_actual_endpoint_label,
+                            "requested_endpoint_id": _agent_requested_route.get("endpoint_id"),
+                            "requested_endpoint_label": _agent_requested_route.get("endpoint_label"),
+                        })
+                        _saved_id = save_assistant_response(
+                            sess,
+                            session_manager,
+                            session,
+                            terminal_content,
+                            terminal_metadata,
+                            character_name=ctx.preset.character_name,
+                            incognito=incognito,
+                        )
+                        _terminal_saved = True
+                        _stream_set(session, status="error")
+                        if _saved_id:
+                            yield f'data: {json.dumps(_render_state.message_saved(_saved_id))}\n\n'
                 except (asyncio.CancelledError, GeneratorExit):
                     # Client disconnected — save partial response. Wrap
                     # the save in its own try so an exception inside
@@ -5268,10 +5526,16 @@ def setup_chat_routes(
         async def _safe_stream() -> AsyncGenerator[str, None]:
             """Wrapper that guarantees _active_streams cleanup even if stream_with_save
             raises before reaching a mode-specific finally block."""
+            # Bound here, in the task that runs the agent loop, so every tool
+            # call of this turn sees the chat's note scope.
+            scope_token = bind_note_edit_scope(note_edit_scope)
             try:
                 async for chunk in stream_with_save():
+                    if _shutdown.is_shutting_down():
+                        break
                     yield chunk
             finally:
+                unbind_note_edit_scope(scope_token)
                 _active_streams.pop(session, None)
 
         # Compare panes and explicitly unattended native clients are
@@ -5364,7 +5628,12 @@ def setup_chat_routes(
         if rec is None:
             if agent_runs.is_active(session_id):
                 return {"status": "streaming", "detached": True}
-            raise HTTPException(404, "No active stream for this session")
+            # No active stream: report an explicit idle state with HTTP 200.
+            # A 404 here made every session load look like a failed request in
+            # the browser console. The client distinguishes "no stream" by the
+            # body (status != "streaming"), and still tolerates a 404 from an
+            # older server, so this stays backward compatible.
+            return {"status": "idle"}
         return rec
 
     # ------------------------------------------------------------------ #
@@ -5463,6 +5732,8 @@ def setup_chat_routes(
                     max_tokens=0,
                     tools=None,
                 ):
+                    if _shutdown.is_shutting_down():
+                        break
                     if chunk.startswith("data: ") and not chunk.startswith("data: [DONE]"):
                         try:
                             data = json.loads(chunk[6:])

@@ -74,7 +74,11 @@ export function createCardInteractions({
     });
     // Click content : edit, or toggle select in select mode
     body.querySelectorAll('.note-content-preview').forEach(el => {
-      el.addEventListener('click', (e) => { e.stopPropagation(); tapToEditOrSelect(el.closest('.note-card')); });
+      el.addEventListener('click', (e) => {
+        // Links in rendered markdown open on their own; checkbox rows stop the event first.
+        if (e.target.closest('a, summary')) { e.stopPropagation(); return; }
+        e.stopPropagation(); tapToEditOrSelect(el.closest('.note-card'));
+      });
     });
     // A saved drawing is the note's primary content. Open its editor directly
     // when the preview is clicked, matching title/content preview behavior.
