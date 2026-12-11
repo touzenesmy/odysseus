@@ -6193,9 +6193,21 @@ def _single_email_uid_from_tool_output(raw: str) -> str:
 _INVISIBLE_RESPONSE_CHARS = "\u2063\u200b\u200c\u200d\ufeff"
 
 
-def _visible_response_text(text: str) -> str:
-    """Return model-visible prose, ignoring invisible provider separators."""
-    value = _strip_think_blocks(strip_tool_blocks(str(text or "")))
+def _visible_response_text(text: str, skip_fenced: bool = False) -> str:
+    """Return model-visible prose, ignoring invisible provider separators.
+
+    ``skip_fenced`` mirrors the display fence policy of the call site: when
+    True, fenced ```bash/```python/```json blocks are left in the visible
+    text. A local (non-API) model writes its user-facing command blocks as
+    fenced prose (its real tool calls dispatch via ``tool_blocks``
+    independently), so those fences must not be swallowed by the display
+    path (Backlog #17). The default stays False so the many non-display
+    callers (empty/preamble guards, where only emptiness is tested) are
+    unchanged.
+    """
+    value = _strip_think_blocks(
+        strip_tool_blocks(str(text or ""), skip_fenced=skip_fenced)
+    )
     # Some local Qwen chat templates suppress the opening <think> token while
     # still emitting its closing token. Everything before that orphan closer
     # is internal analysis; only the text after it belongs in chat.
@@ -26039,6 +26051,13 @@ async def stream_agent_loop(
     if _round_limit is not None:
         _round_limit = max(1, _round_limit)
     _last_round_num = 0
+    # Per-round tool state (Backlog #17): the final persist site reads
+    # tool_blocks / used_native after the loop ends, so rounds that exit
+    # early (web-disabled break, preemptive short-circuits) must leave them
+    # bound — a fence that never dispatched is display text, not a call.
+    tool_blocks = []
+    used_native = False
+    converted_calls = []
 
     for round_num in (
         count(1) if _round_limit is None else range(1, _round_limit + 1)
@@ -30286,20 +30305,34 @@ async def stream_agent_loop(
         # Save cleaned round text for history persistence
         # Keep <think> blocks so they render in the thinking section on reload
         # Mirror the same fenced-pattern gate used to resolve tool_blocks above:
-        # an illustrative fence that wasn't executed (because this is a native
-        # model with no real native_tool_calls) must not be stripped from the
-        # persisted text either — otherwise it streams once and then disappears
-        # on reload (#3222 follow-up).
+        # an illustrative fence that wasn't executed must not be stripped from
+        # the persisted text — otherwise it streams once and then disappears on
+        # reload (#3222 follow-up). For a local (non-API) model the fence is the
+        # model's *only* tool channel (skip_fenced=False, so a fence that is a
+        # real call still dispatches and is stripped from display); for an API
+        # model the fence is display text (skip_fenced=True) unless it converted
+        # to a real native call (used_native) or is a guide-only example.
+        # Keep a fence only if it did NOT dispatch as a tool call this round;
+        # strip it only when it is a real executed call (or, for API/native
+        # models, when the original request gate says to strip it).
+        _display_skip_fenced = (
+            guide_only
+            or (not _is_api_model and not tool_blocks)
+            or (_is_api_model and not used_native)
+        )
         cleaned_round = strip_tool_blocks(
             round_response,
-            skip_fenced=(_is_api_model and not used_native and not guide_only),
+            skip_fenced=_display_skip_fenced,
             additional_tool_names={
                 schema["function"]["name"]
                 for schema in normalized_external_tool_schemas
             },
         ).strip()
         if _ody_qwen_finetune_model or _qwen38_tool_router:
-            cleaned_round = _visible_response_text(cleaned_round)
+            # The display path must keep the same fence policy as the strip
+            # above (Backlog #17): it previously re-stripped fences
+            # unconditionally, swallowing local-model command blocks.
+            cleaned_round = _visible_response_text(cleaned_round, skip_fenced=_display_skip_fenced)
             cleaned_round = _normalize_ody_qwen_text_artifacts(cleaned_round)
             if not tool_blocks and round_response and full_response.endswith(round_response):
                 full_response = full_response[:-len(round_response)] + cleaned_round
@@ -37813,7 +37846,19 @@ async def stream_agent_loop(
     # Do not persist raw textual tool-call JSON / role markers as assistant
     # prose. Local finetunes may emit those before the parser catches and
     # executes them; saved history should contain only the user-facing answer.
-    full_response = _visible_response_text(full_response)
+    # A local (non-API) model writes user-facing command blocks as fenced prose
+    # (its real tool calls dispatch via tool_events), so preserve those fences
+    # in the persisted answer (Backlog #17); API-model fences are display text
+    # and stay preserved too unless they were a real converted call. Same
+    # expression as the per-round strip gate above.
+    full_response = _visible_response_text(
+        full_response,
+        skip_fenced=(
+            guide_only
+            or (not _is_api_model and not tool_blocks)
+            or (_is_api_model and not used_native)
+        ),
+    )
     if re.match(r"^Done\b", full_response, re.IGNORECASE):
         without_trailing_done = _strip_trailing_done(full_response)
         if without_trailing_done:
