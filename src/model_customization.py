@@ -117,13 +117,13 @@ _RANGES = {
     "repeat_penalty": ("number", 0, 2, True),
     "num_ctx": ("integer", 256, 1048576, False),
 }
-THINKING_VALUES = ("on", "off")
+THINKING_VALUES = ("on", "medium", "off")
 
 
 def _check_value(name: str, value: Any) -> Any:
     if name == "thinking":
         if value not in THINKING_VALUES:
-            raise ValueError(f"{name} must be 'on' or 'off'")
+            raise ValueError(f"{name} must be 'on', 'medium' or 'off'")
         return value
     kind, low, high, low_exclusive = _RANGES[name]
     is_number = isinstance(value, (int, float)) and not isinstance(value, bool)

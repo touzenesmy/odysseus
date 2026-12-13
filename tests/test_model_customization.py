@@ -127,7 +127,7 @@ OLLAMA_NATIVE_ALL = frozenset(
         ("top_k", 0), ("top_k", 1000), ("min_p", 1),
         ("presence_penalty", -2), ("presence_penalty", 2),
         ("repeat_penalty", 2), ("num_ctx", 256), ("num_ctx", 1048576),
-        ("thinking", "on"), ("thinking", "off"),
+        ("thinking", "on"), ("thinking", "medium"), ("thinking", "off"),
     ],
 )
 def test_boundary_values_are_accepted(setting, value):

@@ -95,7 +95,7 @@ Runtime behavior:
 
 `scripts/odysseus-preset` is a local CLI for preset store maintenance and backup of `presets.json`.
 
-Custom presets now carry optional persona continuity notes, a `general`/`health` memory schema, `thinking_mode` (`on`, `off`, or provider default), and `show_persona_name`. `PresetManager.update_persona_memory()` updates matching active and saved personas; these remain shared preset data. The default custom output limit is 32,768 tokens.
+Custom presets now carry optional persona continuity notes, a `general`/`health` memory schema, `thinking_mode` (`on`, `medium`, `off`, or provider default; `medium` maps to Qwen4's `low` effort), and `show_persona_name`. `PresetManager.update_persona_memory()` updates matching active and saved personas; these remain shared preset data. The default custom output limit is 32,768 tokens.
 
 ## Writing Style And Admin Controls
 

@@ -4,6 +4,33 @@ Human-readable summary of notable changes to this fork. The git commit history r
 the authoritative record; this file exists so "what changed and when" is readable
 without `git log`.
 
+## 2026-12-13 — Local Qwen4: medium thinking, and the toggle now reaches it
+
+**Problem.** The local model was switched to `qwen4-35b-a3b-iq2m` and every reply
+started with a long hidden reasoning phase. `_apply_local_qwen_thinking_mode()`
+only sends `chat_template_kwargs.enable_thinking` to model names matching
+`_THINKING_MODEL_PATTERNS`, which listed `qwen3` but not `qwen4`. The app sent no
+thinking flag at all, so llama.cpp fell back to the Qwen4 template default
+(`reasoning_effort=high`). Measured on the live server: first visible character
+at **24.5 s** with thinking on vs **0.3 s** off for the same prompt.
+
+**Fix.**
+- `qwen4` added to `_THINKING_MODEL_PATTERNS` (`src/llm_core.py`) and to the
+  chat-UI toggle gate (`src/model_profiles.py`), so the per-chat switch applies.
+- New **`medium`** thinking mode (`on`/`medium`/`off`): Qwen4's template ladder is
+  off < low < high (default) < xhigh and it rejects `medium`, so `medium` is sent
+  as `enable_thinking: true` + `reasoning_effort: "low"` — the level between off
+  and the default. Older Qwen templates receive `enable_thinking` alone.
+- Accepted and persisted by `THINKING_VALUES` (`src/model_customization.py`), the
+  admin Thinking select (`static/index.html`), chat presets (`static/js/presets.js`)
+  and the per-chat toggle, which shows `Medium` when seeded that way
+  (`static/js/chat.js`).
+- The local endpoint's model customization now seeds new chats at `medium`.
+
+Tests: `tests/test_llm_core_thinking_models.py` (medium normalization, Qwen4
+`low`-effort mapping, Qwen3 unaffected), `tests/test_model_customization.py`
+(medium accepted).
+
 ## 2026-10-10 — Phone app: Agent mode turns were silently pinned to strict chat (no tools)
 
 **Problem.** In the APK, selecting **Agent** and sending a message produced a

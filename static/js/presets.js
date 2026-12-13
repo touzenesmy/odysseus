@@ -523,7 +523,7 @@ export async function loadPresets(showError) {
     presets = await res.json();
 
     const custom = presets.custom;
-    if (custom) custom.thinking_mode = ['on', 'off'].includes(custom.thinking_mode) ? custom.thinking_mode : '';
+    if (custom) custom.thinking_mode = ['on', 'medium', 'off'].includes(custom.thinking_mode) ? custom.thinking_mode : '';
     if (custom && custom.enabled === undefined) {
       const legacyPrompt = "You are a helpful, balanced assistant. Match your response style to the user's needs.";
       if (
@@ -625,7 +625,7 @@ export function openCustomPresetModal(openTab = '') {
     if (tkv) tkv.textContent = (saved === 0 || saved > 8192) ? 'No limit' : parseInt(saved).toLocaleString();
   }
   if (promptInput) promptInput.value = savedConfig.system_prompt || '';
-  if (thinkingInput) thinkingInput.value = ['on', 'off'].includes(savedConfig.thinking_mode) ? savedConfig.thinking_mode : '';
+  if (thinkingInput) thinkingInput.value = ['on', 'medium', 'off'].includes(savedConfig.thinking_mode) ? savedConfig.thinking_mode : '';
   if (showNameInput) showNameInput.checked = savedConfig.show_persona_name !== false;
 
   // Load inject fields
@@ -830,7 +830,7 @@ export async function saveCustomPreset(showToast, showError) {
     system_prompt: system_prompt,
     inject_prefix: _prefixInput ? _prefixInput.value : '',
     inject_suffix: _suffixInput ? _suffixInput.value : '',
-    thinking_mode: ['on', 'off'].includes(thinkingInput?.value) ? thinkingInput.value : '',
+    thinking_mode: ['on', 'medium', 'off'].includes(thinkingInput?.value) ? thinkingInput.value : '',
     show_persona_name: showNameInput ? showNameInput.checked : true,
     persona_memory: presets.custom?.character_name === name ? (presets.custom?.persona_memory || '') : '',
     persona_memory_schema: presets.custom?.character_name === name ? (presets.custom?.persona_memory_schema || 'general') : 'general',
@@ -1009,7 +1009,7 @@ export function getThinkingMode() {
   if (!selectedPreset) return '';
   const custom = presets.custom;
   if (!custom || custom.enabled === false) return '';
-  return ['on', 'off'].includes(custom.thinking_mode) ? custom.thinking_mode : '';
+  return ['on', 'medium', 'off'].includes(custom.thinking_mode) ? custom.thinking_mode : '';
 }
 
 /**

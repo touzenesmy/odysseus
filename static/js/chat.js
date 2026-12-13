@@ -573,10 +573,12 @@ import { invalidateSettings } from './appConfig.js';
     popup.appendChild(skillsRow);
 
     if (d.thinking_supported) {
-    const thinkingOn = d.thinking_mode === 'on';
+    const thinkingMode = d.thinking_mode || '';
+    const thinkingOn = thinkingMode === 'on' || thinkingMode === 'medium';
+    const thinkingLabel = thinkingMode === 'medium' ? 'Medium' : (thinkingOn ? 'On' : 'Off');
     const thinkingRow = document.createElement('div');
     thinkingRow.className = 'chat-context-toggle-row';
-    thinkingRow.innerHTML = `<div class="chat-context-toggle-copy"><span>Thinking</span><span class="chat-context-toggle-state">${thinkingOn ? 'On' : 'Off'}</span></div>`;
+    thinkingRow.innerHTML = `<div class="chat-context-toggle-copy"><span>Thinking</span><span class="chat-context-toggle-state">${thinkingLabel}</span></div>`;
     const thinkingToggle = document.createElement('button');
     thinkingToggle.type = 'button';
     thinkingToggle.className = `chat-context-toggle${thinkingOn ? ' active' : ''}`;

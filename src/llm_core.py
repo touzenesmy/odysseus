@@ -1210,7 +1210,7 @@ def _is_odysseus_qwen_tool_router_model(model: str) -> bool:
 
 def _normalize_thinking_mode(value: Optional[str]) -> str:
     mode = str(value or "").strip().lower()
-    return mode if mode in {"on", "off"} else ""
+    return mode if mode in {"on", "off", "medium"} else ""
 
 
 def _apply_local_qwen_thinking_mode(
@@ -1224,6 +1224,12 @@ def _apply_local_qwen_thinking_mode(
     vLLM accepts this as ``chat_template_kwargs.enable_thinking``.  Keep it
     scoped to local Qwen/Odysseus models so hosted providers do not receive an
     unknown parameter, and so teacher/eval callers can opt in per request.
+
+    ``medium`` is a Qwen4-only middle setting: its template's ladder is
+    off < low < high (default) < xhigh and it rejects "medium", so the mode is
+    sent as enable_thinking with ``reasoning_effort: low`` — the one level
+    between off and the default. Other Qwen templates only know on/off, so they
+    receive enable_thinking alone.
     """
 
     mode = _normalize_thinking_mode(thinking_mode)
@@ -1237,7 +1243,9 @@ def _apply_local_qwen_thinking_mode(
     if not isinstance(kwargs, dict):
         kwargs = {}
         payload["chat_template_kwargs"] = kwargs
-    kwargs["enable_thinking"] = mode == "on"
+    kwargs["enable_thinking"] = mode != "off"
+    if mode == "medium" and "qwen4" in str(model or "").lower():
+        kwargs["reasoning_effort"] = "low"
 
 
 def _apply_hosted_thinking_mode(
@@ -1744,7 +1752,7 @@ if _DEEPSEEK_REASONING_EFFORT not in {"high", "max"}:
 
 # Models that support structured thinking — may output </think> without opening tag
 _THINKING_MODEL_PATTERNS = (
-    "qwen3", "qwq", "deepseek-r1", "deepseek-reasoner", "deepseek-v4",
+    "qwen3", "qwen4", "qwq", "deepseek-r1", "deepseek-reasoner", "deepseek-v4",
     "minimax", "m2-reap", "gemma", "stepfun", "step-3", "step3",
     "magistral", "mistral-small", "mistral-medium",
 )
